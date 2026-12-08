@@ -1,0 +1,32 @@
+{
+  "name": "flamesense",
+  "version": "0.5.0",
+  "private": true,
+  "description": "FlameSense - 阻燃电缆燃烧实验视频智能分析桌面软件",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1",
+    "start:web": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -WebOnly",
+    "electron": "electron .",
+    "package:windows": "node scripts/package-windows.mjs",
+    "installer:windows": "node scripts/build-windows-installer.mjs",
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "electron": "45.2.3",
+    "esbuild": "0.28.0",
+    "typescript": "5.9.3"
+  }
+}

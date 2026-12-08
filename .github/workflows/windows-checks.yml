@@ -1,0 +1,38 @@
+name: Windows checks
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Build frontend
+        run: npm run build
+      - name: Check workspace geometry and event grouping
+        run: |
+          node tools/workbench_geometry_check.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/event_grouping_check.mjs
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Test backend and API
+        run: python -m pytest backend/tests -q --tb=short
+        env:
+          FLAMESENSE_SEGMENTER: opencv

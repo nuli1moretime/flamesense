@@ -1,0 +1,243 @@
+/* 文件职责：底部数据面板、时间轴和播放头的基础样式。事件和曲线尺寸由各自组件计算。 */
+/* ---------------------------------------------------------------- dock */
+.dock {
+  grid-column: 3 / 5;
+  grid-row: 2;
+  height: 216px;
+  display: flex;
+  flex-direction: column;
+  background: #10141a;
+  border-top: 1px solid var(--border);
+  min-height: 0;
+}
+
+.dock.collapsed {
+  height: 37px;
+}
+
+.dock-head {
+  flex: none;
+  height: 37px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 6px;
+  border-bottom: 1px solid var(--border-soft);
+  background: #0f1318;
+}
+
+.dock-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.dock-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.dock-tab:hover {
+  color: var(--text-muted);
+}
+
+.dock-tab.active {
+  color: var(--text);
+}
+
+.dock-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 1px;
+  background: var(--accent);
+}
+
+.dock-tab em {
+  font-style: normal;
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text-dim);
+}
+
+.dock-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dock-time {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-time i {
+  font-style: normal;
+  color: #3f4955;
+  margin: 0 3px;
+}
+
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 14px 10px;
+}
+
+.timeline {
+  height: 100%;
+  min-height: 0;
+}
+
+.timeline-track {
+  position: relative;
+  height: 100%;
+  padding-top: 16px;
+  cursor: crosshair;
+}
+
+.filmstrip {
+  position: relative;
+  height: 76px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #0a0d11;
+  border: 1px solid var(--border-soft);
+}
+
+.film-frame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10%;
+  overflow: hidden;
+  border-right: 1px solid rgba(0, 0, 0, 0.6);
+}
+
+.film-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.9;
+}
+
+.ruler {
+  position: relative;
+  height: 20px;
+  margin-top: 4px;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 1px solid #2a323d;
+  padding-left: 5px;
+  color: var(--text-dim);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.event-lane {
+  position: relative;
+  height: 26px;
+  margin-top: 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.018);
+  border: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 10px;
+}
+
+.lane-label {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+
+.lane-placeholder {
+  font-size: 10px;
+  color: #4f5a68;
+}
+
+.playhead {
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  box-shadow: 0 0 8px rgba(255, 122, 69, 0.6);
+}
+
+.playhead-grip {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 1px;
+}
+
+.dock-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.dock-placeholder {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--text-dim);
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.dock-placeholder strong {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  margin-bottom: 3px;
+}
+
+.dock-placeholder p {
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-dim);
+  max-width: 560px;
+}
+
+.dock-placeholder .tag {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  font-size: 9.5px;
+  color: var(--text-dim);
+}

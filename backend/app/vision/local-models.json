@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "pipelines": {
+    "yolov8s_tinysam": {
+      "label": "YOLOv8s + TinySAM",
+      "weights": [
+        "models/benchmark/tinysam_42.3.pth",
+        "models/detector-candidates-v1/aussie-yolov8s/aussie-fire-smoke-yolov8s.pt"
+      ],
+      "files": {
+        "models/benchmark/tinysam_42.3.pth": "4b8edcf93af46e2a658ae455574de62873778a5cc3fd8e8adf094dcdfa957cf2",
+        "models/detector-candidates-v1/aussie-yolov8s/aussie-fire-smoke-yolov8s.pt": "e14f0db3dfe695361ba04277cc0fa59c4eb483063fff5f1c8edcbeb96d3e709c",
+        "vendor/TinySAM/tinysam/build_sam.py": "bc195e97cdb20286b7312421f790cbb943659ca4bf5babb60dbebc6400cf32ed",
+        "vendor/TinySAM/tinysam/hierarchical_mask_generator.py": "eaed033869374cf24c93e9661ad859ef03278e7819f0195e0ddc0d8caf2f2710",
+        "vendor/TinySAM/tinysam/predictor.py": "00bbbc9775488093cf4f0112e0dc850970792a29d1a69d0d9bb8fa96712ec443",
+        "vendor/TinySAM/tinysam/__init__.py": "a23a0d0f96615a70abe30b81a899c6472167e93d23afab256d8cef331b58133a",
+        "vendor/TinySAM/tinysam/modeling/common.py": "59a53bfa5d0a4d446df7f2bb57d2e95808b130601592b934600fb663d256ce17",
+        "vendor/TinySAM/tinysam/modeling/image_encoder.py": "1665ada2902722c9a8cd566c840e324d623ef2b12f7d9ae9f38b24aed0e39886",
+        "vendor/TinySAM/tinysam/modeling/mask_decoder.py": "f2dd4ec14ad3be8e4ec9e95e2f1619de35432a24b9478f040642119b97d58362",
+        "vendor/TinySAM/tinysam/modeling/prompt_encoder.py": "bd8f2f5903f0647f55c21c608bcbb334eec2901ebe76aa41061b1c513df4a06f",
+        "vendor/TinySAM/tinysam/modeling/sam.py": "c9b1899bf53ee49de5322efef748d4470fa359a0028a0c11a6aac7fbb3b90cd0",
+        "vendor/TinySAM/tinysam/modeling/tiny_vit_sam.py": "e6432ce8eee4727e921ab5b0530631fd71453f760247734f8fe63604cff4d303",
+        "vendor/TinySAM/tinysam/modeling/transformer.py": "566a8f6db8b608398de939548bd0f485b21752fda2bdda36900e6444ef938d11",
+        "vendor/TinySAM/tinysam/modeling/__init__.py": "6f9d091c722036a33eac2ae767eea2a5fdf940c6f47a5710f9b044a64067f252",
+        "vendor/TinySAM/tinysam/quantization_layer/layers.py": "03ffdf15f07ed4742cf8d72e607f8dc91c4c5dd7730b8676d5070d0143fcef21",
+        "vendor/TinySAM/tinysam/quantization_layer/__init__.py": "31803035fc4411085c6ad7b3cbb62e01b20844728107ba4165e007c703bc65e9",
+        "vendor/TinySAM/tinysam/utils/amg.py": "5c10f8dd63facb642ff090f61426b35b3c6c3a07e72839595cb04d74828b1d39",
+        "vendor/TinySAM/tinysam/utils/onnx.py": "b4410ac1dc9a7bb3a09827520fa08454f9b397608775e2fe4ebfb7c8dbb02666",
+        "vendor/TinySAM/tinysam/utils/transforms.py": "26a649f2bca8a4a24b4d56617487a9a54c4279e559b2b813c9de38f58a60107c",
+        "vendor/TinySAM/tinysam/utils/__init__.py": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+      },
+      "settings": {
+        "detector_image_size": 1280,
+        "detector_confidence": 0.1,
+        "nms_iou": 0.7,
+        "fire_class_names": [
+          "fire",
+          "flame"
+        ],
+        "mask_selection": "predicted_quality_argmax",
+        "precision": "float32"
+      },
+      "source": "Aussie Fire & Smoke YOLOv8s + official TinySAM; validated in FlameSeg",
+      "pipeline_revision": "flamesense-local-1"
+    },
+    "firesegunet": {
+      "label": "FireSegUNet (FLAME)",
+      "weights": [
+        "models/fire-specialists/firesegunet-flame.ckpt"
+      ],
+      "files": {
+        "models/fire-specialists/firesegunet-flame.ckpt": "65287ce96ead65fbca740fc8007133197baf5b31f228e8041a663e649fd5bbb7",
+        "vendor/FireSegUNet/utils/model_library/unet_proposed.py": "4665278d7b34d8ecdfed34062aad7e94b12ec0f52c4e8c1250d37d9cd325384e"
+      },
+      "settings": {
+        "input_size": [
+          512,
+          512
+        ],
+        "normalization": "RGB / 255",
+        "logit_threshold": 0,
+        "precision": "float32"
+      },
+      "source": "Realistic3D-MIUN/FireSegUNet; FLAME checkpoint",
+      "pipeline_revision": "flamesense-local-1"
+    },
+    "segformer_b0_flame": {
+      "label": "SegFormer-B0 (FLAME)",
+      "weights": [
+        "models/fire-specialists/segformer-b0-flame/model.safetensors"
+      ],
+      "files": {
+        "models/fire-specialists/segformer-b0-flame/model.safetensors": "18c0c18e749d9d8c0f6b83deda882da077a73ea660d7faf5d059eb9ec463fe5c",
+        "models/fire-specialists/segformer-b0-flame/config.json": "37a80f3c894bc44a7dcc202dbc43721a1549d23005980375651bf7eee8c32348",
+        "models/fire-specialists/segformer-b0-flame/preprocessor_config.json": "8039d1d210abaa7117ad78e58cdfd6141a2ec72c03dae891b3cd76737e422c6c"
+      },
+      "settings": {
+        "fire_class_id": 1,
+        "processor_backend": "pil",
+        "precision": "float32"
+      },
+      "source": "Author public SegFormer-B0 FLAME checkpoint",
+      "pipeline_revision": "flamesense-local-1"
+    }
+  }
+}

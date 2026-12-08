@@ -1,0 +1,388 @@
+/* 文件职责：状态栏、通用弹窗、通知和导入结果的基础样式。 */
+/* ---------------------------------------------------------- status bar */
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px;
+  background: #0b0e12;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-left .status-dot {
+  flex: none;
+}
+
+.status-sep {
+  width: 1px;
+  height: 10px;
+  background: #2a323d;
+  flex: none;
+}
+
+.status-path {
+  max-width: 38vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.status-right {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-mode {
+  color: #4f5a68;
+}
+
+/* --------------------------------------------------------------- modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  background: rgba(4, 6, 9, 0.72);
+  backdrop-filter: blur(3px);
+  animation: fade-in 0.14s ease;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.modal {
+  max-height: calc(100vh - 60px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: pop 0.16s ease;
+}
+
+@keyframes pop {
+  from {
+    transform: translateY(6px) scale(0.99);
+    opacity: 0;
+  }
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.modal-head h2 {
+  font-size: 15px;
+}
+
+.modal-head p {
+  margin-top: 3px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.modal-body {
+  padding: 18px 20px;
+  overflow: auto;
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.open-recent {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.open-recent .panel-title {
+  margin-bottom: 4px;
+}
+
+.open-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.open-recent-row:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+.open-recent-row.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.open-recent-row .name {
+  font-size: 12px;
+  flex: none;
+}
+
+.open-recent-row .path {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- toasts */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: #1a2029;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  animation: toast-in 0.18s ease;
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+}
+
+.toast.success {
+  border-color: rgba(69, 192, 122, 0.35);
+}
+
+.toast.error {
+  border-color: rgba(239, 96, 96, 0.4);
+}
+
+.toast.warning {
+  border-color: rgba(224, 163, 58, 0.4);
+}
+
+.toast-icon {
+  display: inline-flex;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+
+.toast.success .toast-icon {
+  color: var(--ok);
+}
+
+.toast.error .toast-icon {
+  color: var(--danger);
+}
+
+.toast.warning .toast-icon {
+  color: var(--warn);
+}
+
+.toast-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toast-text strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.toast-text span {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.toast-close {
+  color: var(--text-dim);
+  padding: 2px;
+}
+
+.toast-close:hover {
+  color: var(--text);
+}
+
+/* -------------------------------------------------------- import report */
+.import-report {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: #12161c;
+}
+
+.import-row.ok {
+  border-color: rgba(69, 192, 122, 0.25);
+}
+
+.import-row.fail {
+  border-color: rgba(239, 96, 96, 0.3);
+}
+
+.import-icon {
+  display: inline-flex;
+  color: var(--text-dim);
+  flex: none;
+}
+
+.import-row.ok .import-icon {
+  color: var(--ok);
+}
+
+.import-row.fail .import-icon {
+  color: var(--danger);
+}
+
+.import-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.import-text strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.import-text span {
+  font-size: 10px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #e6a3a3;
+}
+
+.relink-old {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: #0f1318;
+  border: 1px solid var(--border-soft);
+}
+
+.relink-old span {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.relink-old code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.roadmap-banner {
+  display: flex;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(255, 122, 69, 0.25);
+  color: #ffc7a8;
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.roadmap ul {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.roadmap li {
+  display: flex;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.roadmap-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-top: 7px;
+  flex: none;
+}

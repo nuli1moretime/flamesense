@@ -1,0 +1,59 @@
+# 文件职责：忽略第三方依赖、构建输出和本地运行产物，保留手写源码及文档。
+# dependencies
+node_modules/
+vendor/python/
+.venv/
+.venv-*/
+venv/
+
+# build / runtime artifacts
+.runtime/
+.pytest_cache/
+.pytest-tmp/
+**/__pycache__/
+*.py[cod]
+*.log
+frontend/dist/
+dist-installer/
+dist/
+build/
+coverage/
+
+# 用户项目、原视频、模型权重及本地配置不进入源码仓库。
+samples/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+*.fireproj
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.avi
+*.AVI
+*.mkv
+*.MKV
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# local editor / OS
+.vscode/
+.idea/
+.claude/
+backend/Ultralytics/
+docs/screenshots/
+docs/WEEKLY_REPORT_*.md
+Thumbs.db
+desktop.ini

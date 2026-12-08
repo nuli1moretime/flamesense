@@ -1,0 +1,112 @@
+/* 文件职责：项目各工作模式的专用布局，以及导出、助手和任务界面的样式调整。 */
+/* 工作模式布局及操作强调色。 */
+:root {--accent:#91a7bd;--accent-2:#c2d1df;--accent-soft:#91a7bd18;--ok:#91b6a4;--warn:#c3ad82;--danger:#c28f93;}
+.btn.primary,.transport-button.primary {background:#33485d;border-color:#59728b;color:#edf2f7;}
+.btn.primary:hover:not(:disabled),.transport-button.primary:hover:not(:disabled) {background:#405b74;}
+.rail-item.active {background:#273440;color:#d6e2ec;}
+.tab.active {background:#202a34;border-top-color:#91a7bd;}
+.rail-logo {display:none;}.rail-items {padding-top:16px;}
+.titlebar-project .path-link {display:none;}
+.statusbar .status-path {display:none;}
+.card {background:var(--panel);}.card-head {background:#191c21;}
+.stat-card {border-top:2px solid #536b82;}
+.stat-card.ok {border-top-color:#648a76;}.stat-card.danger {border-top-color:#ac8085;}
+.overview-active .dock,.overview-active .dock-splitter,.overview-active .inspector,.overview-active .inspector-splitter {display:none;}
+.overview-active .app-main {grid-template-columns:64px var(--sidebar-width,230px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
+.overview-active .center {grid-column:3;grid-row:1;}
+.overview-active .overview-columns {grid-template-columns:minmax(0,2fr) minmax(280px,1fr);}
+.tasks-active .sidebar,.tasks-active .sidebar-splitter {display:none;}
+.tasks-active .app-main {grid-template-columns:64px minmax(0,1fr);}
+.tasks-active .center {grid-column:2;grid-template-rows:minmax(0,1fr);}
+.review-active .sidebar,.review-active .sidebar-splitter {display:none;}
+.review-active .app-main {grid-template-columns:64px minmax(0,1fr) minmax(540px,var(--inspector-width,640px));}
+.review-active .center {grid-column:2;}.review-active .event-panel {grid-column:3;}
+.review-active .dock {grid-column:2 / 4;}.review-active .dock-splitter {left:64px;}
+.review-decision-bar button:disabled {opacity:.5;}
+.review-status.confirmed {color:var(--ok);}.review-status.rejected {color:var(--text-dim);}
+.task-identification {display:block;margin-top:4px;}
+.task-completed {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 24px;padding:12px 16px;border-left:2px solid #648a76;}
+.task-completed .task-row-title {grid-column:1;}.task-completed .task-identification {grid-column:1;font-size:11px;}
+.task-completed>.task-muted {grid-column:1;font-size:11px;}
+.task-completed .task-actions {grid-column:2;grid-row:1 / 4;align-self:center;margin:0;}
+.task-completed details,.task-completed>p {grid-column:1 / -1;}
+.assistant-workspace .chat-panel {margin-top:24px;}
+.assistant-context {margin-top:24px;}.assistant-context summary {margin-bottom:12px;color:var(--accent-2);}
+.assistant-workspace>.export-actions {justify-content:space-between;}
+.assistant-workspace .task-center {min-height:650px;border:1px solid var(--border);border-radius:12px;}
+.assistant-workspace .task-center-head h2 {font-size:18px;}
+.export-page button:not(:disabled):hover {border-color:#708ba5;}
+.export-media-option:has(input:checked) {background:#1d2832;}
+.welcome-main {align-items:start;padding-top:64px;padding-bottom:48px;}
+.welcome-hero .hero-points,.welcome-hero .workflow {display:none;}
+.welcome-hero h1 {font-size:32px;}.welcome-hero .lede {max-width:560px;}
+.welcome-chips>.chip:not(:first-child) {display:none;}
+.curve-readout {position:absolute;top:0;right:24px;max-width:calc(100% - 80px);padding:4px 8px;background:#1d2832;border:1px solid #536b82;border-radius:6px;color:#d6e2ec;font:11px var(--mono);pointer-events:none;}
+.welcome-side .env-card {margin-top:16px;}.welcome-side .env-card summary {cursor:pointer;}
+.project-progress {display:flex;flex-wrap:wrap;gap:16px 32px;padding:16px 20px;margin-top:16px;background:#19232d;border:1px solid #34485b;border-radius:8px;color:#c2d1df;}
+.project-progress strong {font-size:18px;color:var(--text);}
+.export-video-status {margin-left:auto;font-size:11px;color:var(--text-dim);}
+.assistant-workspace .task-center {height:auto;min-height:0;overflow:visible;}
+.welcome-main {align-content:start;}
+@media(max-width:600px){.export-media-option {flex-wrap:wrap;}.export-video-status {width:100%;margin-left:24px;}}
+@media(max-width:1250px){.overview-active .app-main {grid-template-columns:64px minmax(0,1fr);}.overview-active .sidebar,.overview-active .sidebar-splitter {display:none;}.overview-active .center {grid-column:2;}.overview-active .overview-columns {grid-template-columns:1fr;}}
+@media(max-width:900px){.review-active .app-main {grid-template-columns:56px minmax(0,1fr);grid-template-rows:var(--preview-height,240px) minmax(220px,1fr) auto;}.review-active .center {grid-column:2;grid-row:1;}.review-active .event-panel {grid-column:2;grid-row:2;}.review-active .dock {grid-column:2;grid-row:3;}.review-active .dock-splitter {left:56px;}}
+@media(max-width:600px){.task-completed {display:block;}.task-completed .task-actions {margin-top:8px;}.welcome-main {padding-top:24px;}.overview-active .app-main {grid-template-columns:56px minmax(0,1fr);}}
+/* 按工作模式分配可编辑区域。 */
+.status-diagnostics {padding:2px 8px;color:var(--accent-2);border:1px solid var(--border);border-radius:4px;background:#1d252e;white-space:nowrap;}
+.diagnostic-list {display:grid;gap:16px;margin-bottom:24px;}.diagnostic-list dt {color:var(--text-dim);margin-bottom:4px;}.diagnostic-list dd {margin:0;overflow-wrap:anywhere;}
+.btn:disabled,.export-page button:disabled {background:#1a1a1d;border-color:#2b2b2f;color:#777780;opacity:1;cursor:not-allowed;}
+.btn[aria-pressed=true] {background:#304357;border-color:#6c8ba8;color:#edf3f8;}
+.image-toolbar button[aria-pressed=true] {background:#304357;border-color:#6c8ba8;}
+.media-details-hidden .app-main:not(:has(.analysis-panel)) {grid-template-columns:64px var(--sidebar-width,230px) minmax(0,1fr);}
+.media-details-hidden .app-main>.inspector,.media-details-hidden .inspector-splitter {display:none;}
+.media-details-hidden .dock {grid-column:3;}
+.focus-view .app-main,.focus-view.analysis-active .app-main {grid-template-columns:64px minmax(0,1fr);grid-template-rows:minmax(0,1fr)!important;}
+.focus-view .center {grid-column:2;grid-row:1;}.focus-view .sidebar,.focus-view .inspector,.focus-view .dock,.focus-view .workspace-splitter {display:none!important;}
+.review-data-hidden .app-main {grid-template-rows:minmax(0,1fr);}
+.review-data-hidden .dock,.review-data-hidden .dock-splitter {display:none;}
+.review-data-hidden .inspector-splitter {bottom:0;}
+.review-active:not(.review-data-hidden) .dock {height:min(var(--dock-height),240px);}
+.review-active:not(.review-data-hidden) .dock-splitter {bottom:calc(min(var(--dock-height),240px) - 3px);}
+.event-panel .inspector-head {height:auto;min-height:44px;gap:12px;flex-wrap:wrap;padding:8px 12px;}
+.event-panel .inspector-head strong {margin-left:auto;}
+.review-decision-bar {padding:8px 12px;}.review-decision-bar .analysis-actions {margin-top:4px;}.review-decision-bar .check-row {margin-bottom:4px;}
+.review-group-filter {font-size:10px;line-height:1.5;}
+.event-candidate-group {border-bottom:1px solid var(--border);}.event-candidate-group>summary {padding:12px 4px;cursor:pointer;font-size:12px;color:var(--accent-2);}.event-candidate-group>summary>span {display:block;font-size:10px;color:var(--text-dim);margin:4px 0 0 12px;}
+.event-candidate-group .event-row {margin-left:8px;}.event-panel .review-settings {max-height:32%;}
+.task-history-head {display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:16px;}.task-history-head h3 {margin:12px 0;}
+.task-table-scroll {overflow:auto;border:1px solid var(--border);border-radius:8px;}
+.task-history-table {width:100%;border-collapse:collapse;text-align:left;font-size:12px;}
+.task-history-table th {background:#1d252f;color:var(--text-muted);font-weight:500;padding:12px 16px;white-space:nowrap;}
+.task-history-table td {padding:12px 16px;border-top:1px solid var(--border-soft);vertical-align:middle;}
+.task-history-table tbody tr:hover {background:#1b222a;}
+.task-history-table .task-completed {display:table-row;border:0;background:transparent;}
+.task-history-table .task-actions {display:flex;gap:6px;margin:0;flex-wrap:wrap;}
+.task-history-table td:nth-child(2),.task-history-table td:nth-child(3),.task-history-table td:nth-child(4) {white-space:nowrap;}
+.task-history-table small {display:block;font-size:10px;color:var(--text-dim);margin-top:4px;}
+.task-history-table td:first-child {min-width:190px;}.task-history-table td:last-child {min-width:150px;}
+.task-history-table details {margin-top:8px;max-width:480px;}.task-status.completed {color:var(--ok);}.task-status.failed,.task-status.interrupted {color:var(--warn);}
+.cloud-config-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding-bottom:16px;}
+.project-next {margin-top:24px;}.project-next .card-head {gap:12px;flex-wrap:wrap;}.project-next .card-head>span {font-size:11px;color:var(--text-dim);}
+.project-next-list>div {display:flex;align-items:center;gap:16px;padding:12px 20px;border-top:1px solid var(--border-soft);}.project-next-list strong {min-width:120px;font-size:13px;}.project-next-list span {color:var(--warn);font-size:12px;}.project-next-list button {margin-left:auto;}
+.project-next>p {padding:12px 20px;}.overview .overview-head h2 {font-size:24px;}.overview .stat-card {padding:16px 20px;}.overview .stat-value {font-size:26px;}.overview .overview-columns {margin-top:24px;}
+.overview-side .storage-list {font-size:11px;}
+.welcome .welcome-main {display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:24px;width:min(1120px,100%);margin:0 auto;padding:48px 32px;flex:1;}
+.welcome-project-actions {display:flex;justify-content:space-between;align-items:center;gap:24px;}.welcome-project-actions h1 {font-size:28px;margin:8px 0 12px;}.welcome-project-actions p {font-size:13px;color:var(--text-muted);}.welcome-project-actions .hero-actions {margin:0;gap:12px;}
+.welcome .welcome-side {width:100%;}.welcome .side-head {font-size:16px;margin-bottom:16px;}.welcome .recent-list {gap:8px;max-height:none;}
+.welcome .recent-item {display:flex;align-items:center;border-radius:8px;}.welcome .recent-main {padding:20px 24px;flex:1;min-width:0;}.welcome .recent-name {font-size:16px;}.welcome .recent-path {font-size:12px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.welcome .recent-time {font-size:11px;margin-top:8px;}
+.welcome .recent-remove {position:static;width:auto;height:auto;flex:none;margin:0 20px 0 8px;font-size:11px;color:var(--text-dim);}.welcome .env-card {background:none;border:0;padding:16px 0;}.welcome .env-title {font-size:12px;color:var(--text-dim);}
+.welcome .welcome-top {padding:24px 32px;}.welcome .welcome-foot {margin:0 32px;padding:16px 0;font-size:11px;}
+.export-summary {background:#1c2935;border:1px solid #3b5064;border-radius:8px;padding:16px 20px;margin:24px 0 16px;font-size:13px;color:var(--accent-2);}
+.export-page .export-submit {background:#33485d;border-color:#59728b;color:#edf2f7;font-weight:600;}.export-result {color:var(--ok);overflow-wrap:anywhere;}
+.export-media-option {gap:12px;}.export-video-status {line-height:1.6;text-align:right;}.export-page>p {max-width:1000px;}
+.curve-toolbar .curve-calibration {color:#9ab8a8;}.curve-toolbar select[aria-label=曲线分析记录] {max-width:290px;font-size:11px;}
+@media(max-width:1100px){.export-media-option {flex-wrap:wrap;}.export-video-status {text-align:left;flex-basis:100%;margin-left:26px;}.welcome-project-actions {align-items:flex-start;flex-direction:column;}}
+@media(max-width:900px){.review-data-hidden .app-main {grid-template-rows:var(--preview-height,240px) minmax(0,1fr)!important;}.review-decision-bar .btn {min-height:26px;}.event-panel .inspector-head {gap:6px;}.focus-view .app-main,.focus-view.analysis-active .app-main {grid-template-rows:minmax(0,1fr)!important;}.media-details-hidden .app-main:not(:has(.analysis-panel)) {grid-template-columns:56px minmax(0,1fr);}.media-details-hidden .center,.media-details-hidden .dock {grid-column:2;}.media-details-hidden .sidebar,.media-details-hidden .sidebar-splitter {display:none;}}
+@media(max-width:600px){.welcome .welcome-main {padding:24px 20px;}.welcome .welcome-top {padding:20px;}.welcome .brand-text span {display:none;}.welcome .recent-main {padding:16px;}.welcome .recent-remove {margin-right:12px;}.welcome .welcome-foot {margin:0 20px;}.project-next-list>div {flex-wrap:wrap;gap:8px;}.project-next-list strong {width:100%;}.statusbar .status-right>span:not(.mono) {display:none;}.status-diagnostics {font-size:10px;}.task-center-body {padding:12px;}.task-history-table td,.task-history-table th {padding:10px;}}
+.focus-view.media-details-hidden .app-main:not(:has(.analysis-panel)) {grid-template-columns:64px minmax(0,1fr);}
+@media(max-width:900px){.focus-view.media-details-hidden .app-main:not(:has(.analysis-panel)) {grid-template-columns:56px minmax(0,1fr);}}
+.toasts {left:50%;right:auto;top:64px;bottom:auto;transform:translateX(-50%);width:min(380px,calc(100vw - 32px));}
+.toast:nth-last-child(n+3) {display:none;}
+.project-next-actions {margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;}.project-next-actions button {margin-left:0;}
+.project-next-list {max-height:280px;overflow:auto;}.overview .stat-grid {margin-top:24px;}

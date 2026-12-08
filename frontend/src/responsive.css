@@ -1,0 +1,120 @@
+/* 文件职责：基础布局的窗口断点。窄屏时调整工作区尺寸与显示区域。 */
+/* ----------------------------------------------------------- responsive */
+@media (max-width: 1360px) {
+  .app-main {
+    grid-template-columns: 60px 248px minmax(0, 1fr) 282px;
+  }
+
+  .overview-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1140px) {
+  .app-main {
+    grid-template-columns: 58px 232px minmax(0, 1fr);
+  }
+
+  .inspector {
+    display: none;
+  }
+
+  .dock {
+    grid-column: 3 / 4;
+  }
+
+  .welcome-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+}
+
+@media (max-width: 860px) {
+  .sidebar {
+    display: none;
+  }
+
+  .app-main {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .center,
+  .dock {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* 窄窗下通用检查器会收起，但分析控件仍需可达，因此单独保留分析面板的规则。 */
+/* 检查器收起时保留分析操作区。 */
+.analysis-active .app-main { grid-template-columns:64px 240px minmax(0,1fr) 320px; }
+.event-panel .inspector-scroll { overflow-y:auto; flex:1; min-height:0; padding:12px; }
+.event-panel .inspector-head { flex-shrink:0; }
+.event-panel .inspector-head strong { font-size:11px; color:var(--accent); }
+.event-rule-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
+.event-filters { display:flex; gap:6px; margin-bottom:8px; }
+.event-filters select { min-width:0; width:50%; }
+.event-panel details { font-size:11px; margin:8px 0; }
+.event-panel summary { cursor:pointer; color:#a9b8cb; }
+.event-list { max-height:240px; overflow-y:auto; margin:8px 0; }
+.event-row { display:flex; align-items:center; gap:5px; border:1px solid #2b3542; border-radius:5px; margin:5px 0; padding:5px; }
+.event-row.selected { border-color:#b392ef; background:#272135; }
+.event-row button { flex:1; background:none; border:0; color:inherit; cursor:pointer; min-width:0; text-align:left; }
+.event-row strong,.event-row span { display:block; font-size:11px; }
+.event-row span { color:#a0aec0; margin-top:4px; }
+.event-row em { font-size:9px; color:#f7ce73; font-style:normal; }
+.event-audit { padding:8px 0; border-bottom:1px solid #354051; }
+.event-audit strong,.event-audit span { display:block; font-size:10px; }
+.event-json,.event-audit pre { font-size:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.event-track { position:relative; height:82px; min-height:82px; background:#11161e; border:1px solid #2b3542; border-radius:4px; touch-action:none; }
+.timeline:has(.event-track) .timeline-track { height:76px; padding-top:0; }
+.timeline:has(.event-track) .filmstrip { height:46px; }
+.timeline:has(.event-track) .ruler { height:18px; }
+.timeline:has(.event-track) .event-track { height:76px; min-height:76px; }
+.dock-body:has(.event-track) { overflow:visible; }
+.event-block { position:absolute; height:20px; min-width:10px; background:#514267; border:1px solid #9c7ac6; border-radius:3px; color:#f2eaff; cursor:pointer; z-index:2; }
+.event-block.confirmed { background:#235b4d; border-color:#7ed8bd; }
+.event-block.rejected { background:#363a40; border-color:#737b88; opacity:.65; }
+.event-block.selected { outline:1px solid #fff; z-index:3; }
+.event-block-label { display:block; width:100%; height:100%; padding:0 7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9px; color:inherit; background:none; border:0; cursor:pointer; }
+.event-handle { position:absolute; top:0; width:6px; height:100%; border:0; background:#ffffff44; cursor:ew-resize; z-index:4; padding:0; }
+.event-handle.start { left:0; }.event-handle.end { right:0; }
+.event-track-empty { position:absolute; top:20px; left:12px; font-size:11px; color:#8d99aa; }
+.event-playhead { position:absolute; top:0; bottom:0; border-left:1px solid #ff8c52; pointer-events:none; z-index:5; }
+.event-tooltip { position:absolute; bottom:calc(100% + 6px); width:320px; max-width:85vw; display:flex; gap:8px; padding:10px; z-index:50; background:#202734; border:1px solid #66758b; border-radius:6px; box-shadow:0 6px 20px #0008; pointer-events:none; font-size:10px; }
+.event-tooltip img { width:85px; height:65px; object-fit:contain; }.event-tooltip strong,.event-tooltip span {display:block;}.event-tooltip p {margin:4px 0;}
+.event-dock { padding:8px 16px; }.event-dock .event-track {margin:6px 0;}.curve-event {cursor:pointer;}
+.analysis-active .analysis-panel { display:flex; grid-column:4; grid-row:1; }
+@media (max-width:1100px) {
+ .analysis-active .app-main { grid-template-columns:56px minmax(0,1fr) 300px; }
+ .analysis-active .sidebar { display:none; }
+ .analysis-active .center { grid-column:2; }
+ .analysis-active .analysis-panel { grid-column:3; }
+ .analysis-active .dock { grid-column:2 / 4; }
+}
+@media (max-width:760px) {
+ .analysis-active .app-main {grid-template-columns:48px minmax(0,1fr);grid-template-rows:minmax(190px,.8fr) minmax(130px,1fr) auto;}
+ .analysis-active .center {grid-column:2;grid-row:1;overflow:hidden;}
+ .analysis-active .analysis-panel {grid-column:2;grid-row:2;min-width:0;border-top:1px solid var(--border);}
+ .analysis-active .dock {grid-column:2;grid-row:3;height:190px;}
+ .analysis-active .rail {grid-row:1 / 4;}
+ .analysis-active .transport {padding:0 8px 5px;overflow-x:auto;}
+ .analysis-active .transport-row {min-width:380px;}
+ .analysis-active .titlebar {gap:6px;padding:0 8px;}
+ .analysis-active .titlebar-logo,.analysis-active .mode-chip,.analysis-active .titlebar-right .ghost {display:none;}
+ .analysis-active .titlebar-project strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+ .analysis-active .dock-tabs {overflow-x:auto;min-width:0;}
+ .analysis-active .dock-right .dock-time {display:none;}
+ .analysis-active .event-dock {padding:3px;}
+}

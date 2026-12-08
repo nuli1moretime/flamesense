@@ -1,0 +1,27 @@
+/* 文件职责：资源管理的紧凑布局。沿用工作台颜色，不增加独立视觉主题。 */
+.resource-settings { display: grid; gap: 20px; min-width: 0; }
+.resource-path { display: flex; gap: 8px; }
+.resource-path input { flex: 1; min-width: 0; }
+.resource-actions, .resource-section-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.resource-section-title { justify-content: space-between; }
+.resource-section-title h3 { margin: 0; }
+.resource-storage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.resource-storage-grid > div { display: grid; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 8px; }
+.resource-storage-grid span { color: var(--text-muted); font-size: 12px; }
+.resource-model-list { display: grid; gap: 8px; }
+.resource-model { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; border: 1px solid var(--border); padding: 16px; border-radius: 8px; }
+.resource-model > div:first-child { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
+.resource-model small { grid-column: 1 / -1; color: var(--text-muted); }
+.resource-model strong { font-size: 13px; }
+.resource-operation { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
+.resource-operation small, .resource-operation > span { color: var(--text-muted); }
+.resource-operation progress { width: 100%; height: 5px; accent-color: var(--accent); }
+.resource-operation.has-error { border-color: var(--danger); }
+.setup-footer { justify-content: flex-end; border-top: 1px solid var(--border); padding-top: 16px; }
+.welcome-top > .btn { margin-left: auto; }
+.resource-dialog-tabs { display: flex; gap: 8px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.is-setup .resource-model-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.is-setup .resource-model { padding: 12px; gap: 8px; }
+.resource-footer-host { width: 100%; }
+.resource-footer-host .setup-footer { border: 0; padding: 0; }
+@media (max-width: 680px) { .is-setup .resource-model-list { grid-template-columns: 1fr; } }

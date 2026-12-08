@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- 文件职责：React 挂载容器。服务端在 FLAME_BOOT 标记处注入连接配置。 -->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>FlameSense 燃烧实验视频分析</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- 保持下方占位标记原样。后端按标记替换为当前服务的启动配置。 -->
+    <!-- FLAME_BOOT -->
+    <script src="/static/app.js"></script>
+  </body>
+</html>
