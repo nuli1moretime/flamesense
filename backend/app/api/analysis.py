@@ -77,6 +77,18 @@ def cancel(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_pro
     return analysis_manager(ctx).cancel(media_id, run_id)
 
 
+@router.post("/media/{media_id}/analysis/runs/{run_id}/pause")
+def pause(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_project)):
+    return analysis_manager(ctx).pause(media_id, run_id)
+
+
+@router.post("/media/{media_id}/analysis/runs/{run_id}/resume", status_code=202)
+def resume(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_project)):
+    # Resume through the durable task queue so task/run state stays in sync.
+    from ..tasks import manager
+    return manager(ctx).resume_analysis(media_id, run_id)
+
+
 @router.get("/media/{media_id}/analysis/runs/{run_id}/frames")
 def frames(media_id: str, run_id: str, start_s: float = Query(0, ge=0, allow_inf_nan=False), end_s: float | None = Query(None, ge=0, allow_inf_nan=False), limit: int | None = Query(None, ge=1, le=5000), overview: bool = False, ctx: ProjectContext = Depends(current_project)):
     return analysis_manager(ctx).frames(media_id, run_id, start_s, end_s, limit, overview=overview)

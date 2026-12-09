@@ -10,7 +10,8 @@ from .config import AnalysisConfig
 
 METRICS = ("flame_axial_distance", "flame_perpendicular_extent", "flame_height",
            "flame_spread_rate", "pyrolysis_axial_distance", "pyrolysis_spread_rate",
-           "flame_top", "flame_bottom", "flame_width", "flame_area", "flame_bottom_rate")
+           "flame_top", "flame_bottom", "flame_width", "flame_area", "flame_bottom_rate",
+           "blue_flame_width")
 
 
 # 返回传播轴、垂直轴线和重力方向的单位向量。
@@ -34,7 +35,9 @@ def axial_position(point: list[float], config: AnalysisConfig) -> float:
 # 由轮廓点计算最远传播位置、最大侧向距离和重力方向跨度。
 # 无前景时掩膜面积为零，位置和跨度保留为缺测。
 def flame_metrics(points: np.ndarray, config: AnalysisConfig) -> tuple[dict, list[float] | None]:
-    empty = {name: None for name in METRICS}
+    # Blue width is supplied by the optional second-stage detector rather than
+    # by the main flame mask.  Do not expose it when the option is disabled.
+    empty = {name: None for name in METRICS if name != "blue_flame_width"}
     empty["flame_area"] = len(points)
     if not len(points):
         return empty, None

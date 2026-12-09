@@ -115,6 +115,13 @@ def relocate_bundled_media(root,manifest):
             os.utime(file,ns=(file.stat().st_atime_ns,int(info['mtime_ns'])))
             mappings[old]=new
             db.execute('UPDATE media_assets SET file_path=? WHERE id=?',(new,media_id))
+        for media_id, source_json in db.execute('SELECT media_id,source_json FROM media_analysis_configs').fetchall():
+            source = json.loads(source_json)
+            path = source.get('path') if isinstance(source, dict) else None
+            if path in mappings:
+                source['path'] = mappings[path]
+                db.execute('UPDATE media_analysis_configs SET source_json=? WHERE media_id=?',
+                           (json.dumps(source, ensure_ascii=False), media_id))
         for run_id,config,directory in db.execute('SELECT id,config_json,result_dir FROM analysis_runs').fetchall():
             payload=json.loads(config)
             source=payload.get('source',{})

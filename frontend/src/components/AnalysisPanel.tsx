@@ -1,5 +1,5 @@
 // 分开呈现下一次分析的设置与已保存的测量结果。
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { AnalysisConfig, AnalysisFrame, AnalysisRun, EditMode } from "../analysisTypes";
 import type { AnalysisController } from "../hooks/useAnalysis";
@@ -20,10 +20,29 @@ const geometryTools: {mode: EditMode; label: string}[] = [
   {mode:"zero",label:"距离零点"}, {mode:"gravity",label:"重力方向"},
 ];
 const statusText: Record<AnalysisRun["status"],string> = {
-  running:"正在分析",cancelling:"正在取消",completed:"已完成",
+  pausing:"正在暂停",paused:"已暂停",running:"正在分析",cancelling:"正在取消",completed:"已完成",
   cancelled:"已取消",failed:"失败",interrupted:"已中断",
 };
 const frontStatus = {candidate:"火焰候选",unknown:"前锋缺测",occluded:"火焰遮挡",manual:"已修正"} as const;
+
+// 复制设置只在当前应用会话内传递，不写入项目或用户配置。
+// 点火时间和采样起止时间属于目标视频的时序参数，故明确排除在复制内容之外。
+let analysisSettingsCopy: Omit<AnalysisConfig, "ignition_time_s" | "start_s" | "end_s"> | null = null;
+const analysisSettingsListeners = new Set<() => void>();
+function subscribeAnalysisSettings(listener: () => void) {
+  analysisSettingsListeners.add(listener);
+  return () => analysisSettingsListeners.delete(listener);
+}
+function getAnalysisSettingsCopy() { return analysisSettingsCopy; }
+function copyAnalysisSettings(config: AnalysisConfig) {
+  const { ignition_time_s: _ignition, start_s: _start, end_s: _end, ...settings } = config;
+  analysisSettingsCopy = structuredClone(settings);
+  analysisSettingsListeners.forEach(listener => listener());
+}
+function mergeAnalysisSettings(target: AnalysisConfig, settings: typeof analysisSettingsCopy) {
+  if (!settings || target.width !== settings.width || target.height !== settings.height) return null;
+  return { ...target, ...structuredClone(settings) };
+}
 
 function NumberField({label,value,onChange,step=.1,min,max}:{
   label:string;value:number;onChange:(value:number)=>void;step?:number;min?:number;max?:number;
@@ -36,6 +55,9 @@ function NumberField({label,value,onChange,step=.1,min,max}:{
 }
 
 export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }: Props) {
+  const copiedSettings = useSyncExternalStore(subscribeAnalysisSettings, getAnalysisSettingsCopy);
+  const [copyStatus, setCopyStatus] = useState("");
+  useEffect(() => setCopyStatus(""), [a.payload]);
   const [tab,setTab]=useState<"settings"|"results">("settings");
   const [customSampling,setCustomSampling]=useState(false);
   const [deleteTarget,setDeleteTarget]=useState<AnalysisRun|null>(null);
@@ -44,7 +66,8 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
   const opencv=a.payload?.model.mode==="opencv_baseline";
   const modelName=a.payload?.model.label??(sam3?"SAM 3":opencv?"OpenCV 基线":a.payload?.model.message??"加载中");
   const run=a.activeRun;
-  const inProgress=run?.status==="running"||run?.status==="cancelling";
+  const inProgress=!!run&&["running","pausing","cancelling"].includes(run.status);
+  const canApplyCopy=!!c&&!!copiedSettings&&c.width===copiedSettings.width&&c.height===copiedSettings.height;
   const offSample=!!frame&&Math.round(frame.time_s*fps)!==Math.round(time*fps);
   const custom=!!c&&(customSampling||![.25,.5].includes(c.sample_interval_s));
   const update=(patch:Partial<AnalysisConfig>)=>{if(c)a.setConfig({...c,...patch});};
@@ -74,6 +97,15 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
             <div className="analysis-section-head"><h3>标线与区域</h3><button type="button" className="btn compact analysis-suggest"
               disabled={a.busy} onClick={()=>void a.suggest(time)}>自动识别</button></div>
             <div className="analysis-actions-inline">{geometryTools.map(tool=>toolButton(tool.mode,tool.label))}</div>
+            <div className="analysis-actions-inline">
+              <button type="button" className="btn compact" disabled={a.busy||a.payload?.source_matches===false}
+                onClick={()=>{copyAnalysisSettings(c);setCopyStatus("已复制，可在同尺寸视频中套用。");}}>复制分析设置</button>
+              <button type="button" className="btn compact" disabled={a.busy||!canApplyCopy||a.payload?.source_matches===false}
+                onClick={()=>{if(!canApplyCopy)return;const merged=mergeAnalysisSettings(c,copiedSettings);if(!merged)return;a.setConfig(merged);a.clearPreview();onMode(null);setCopyStatus("已套用。请核对标线和标定，再保存设置。");}}>套用分析设置</button>
+            </div>
+            <small className="analysis-context" role="status">
+              {copiedSettings&&!canApplyCopy?"已复制的设置与此视频尺寸不同。":copyStatus}
+            </small>
             <div className="analysis-fields">
               <label className="field compact"><span>传播方向</span>
                 <select value={c.propagation_direction} onChange={event=>update({propagation_direction:Number(event.target.value) as 1|-1})}>
@@ -113,6 +145,12 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
           </section>}
           <section className="analysis-section">
             <h3>采样</h3>
+            <label className="check-row" title={a.payload?.model.supports_blue_flame?undefined:"使用支持蓝焰识别的 SAM 3 时可用"}>
+              <input type="checkbox" checked={!!c.detect_blue_flame}
+                disabled={a.busy||!a.payload?.model.supports_blue_flame}
+                onChange={event=>update({detect_blue_flame:event.target.checked})}/>
+              识别蓝色火焰
+            </label>
             <div className="analysis-fields">
               {number("开始（秒）",c.start_s,start_s=>update({start_s}))}
               <label className="field compact"><span>结束（秒）</span><input type="number" min="0" step=".1" placeholder="片尾"
@@ -141,14 +179,14 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
                 onChange={event=>{a.setRunId(event.target.value||null);a.clearPreview();onMode(null);}}>
                 <option value="">选择分析记录</option>
                 {a.runs.map((item,index)=><option key={item.id} value={item.id}>
-                  第 {a.runs.length-index} 次　{item.algorithm_name??item.algo_version}　{statusText[item.status]}　{formatDateTime(item.created_at,"monthDay")}
+                  第 {a.runs.length-index} 次　{item.algorithm_name??item.algo_version}　{item.resume_queued?"等待继续":statusText[item.status]}　{formatDateTime(item.created_at,"monthDay")}
                 </option>)}
               </select>
               {run&&<button type="button" className="btn compact ghost" disabled={a.busy||a.running}
                 onClick={()=>setDeleteTarget(run)}>删除记录</button>}
             </div>
             {run&&<>
-              <div className="analysis-run-summary"><strong>{statusText[run.status]}</strong>
+              <div className="analysis-run-summary"><strong>{run.resume_queued?"等待继续":statusText[run.status]}</strong>
                 <span>{run.processed_frames.toLocaleString()} 个采样帧</span>
                 {inProgress&&<span>{Math.floor(run.progress*100)}%</span>}
                 {run.status==="running"&&<span>{analysisProgressHint(run.analysis_phase,run.remaining_seconds)}</span>}
@@ -168,15 +206,23 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
         </>}
       </div>
     </div>
-    {c&&(tab==="settings"||inProgress)&&<footer className="analysis-footer">
+    {c&&(tab==="settings"||inProgress||!run||run.can_resume||run.resume_queued||["interrupted","cancelled","failed"].includes(run.status))&&<footer className="analysis-footer">
       <div className="analysis-content">
         {tab==="settings"&&<>
           {a.settingsChanged&&<button type="button" className="btn compact ghost" disabled={a.busy} onClick={()=>void a.save()}>保存设置</button>}
           <button type="button" className="btn compact primary" disabled={a.busy||a.running}
             onClick={async()=>{if(await a.start())selectTab("results");}}>开始分析</button>
         </>}
-        {tab==="results"&&inProgress&&<button type="button" className="btn compact" disabled={a.busy||run.status==="cancelling"}
-          onClick={()=>void a.cancel()}>取消分析</button>}
+        {tab==="results"&&<>
+          {run?.pause_supported&&(run.status==="running"||run.status==="pausing")&&<button type="button" className="btn compact" disabled={a.busy||run.status==="pausing"}
+            onClick={()=>void a.pause()}>{run.status==="pausing"?"正在保存检查点…":"暂停分析"}</button>}
+          {(run?.can_resume||run?.resume_queued)&&<button type="button" className="btn compact primary" disabled={a.busy||run.resume_queued}
+            onClick={()=>void a.resume()}>{run.resume_queued?"等待继续…":"继续分析"}</button>}
+          {(!run||(["interrupted","cancelled","failed"].includes(run.status)&&!run.can_resume&&!run.resume_queued))&&<button type="button" className="btn compact primary" disabled={a.busy||a.running}
+            onClick={()=>void a.start()}>{run?"开始新分析":"开始分析"}</button>}
+          {(run?.status==="running"||run?.status==="cancelling")&&<button type="button" className="btn compact" disabled={a.busy||run.status==="cancelling"}
+            onClick={()=>void a.cancel()}>取消分析</button>}
+        </>}
       </div>
     </footer>}
     {deleteTarget&&a.runs.some(item=>item.id===deleteTarget.id)&&createPortal(<Modal title="删除分析记录" width={460}

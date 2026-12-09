@@ -42,6 +42,7 @@ from .config import (
     ensure_directories,
 )
 from .errors import AppError
+from .performance import apply_analysis_cpu_limit, configured_percent
 from .state import store
 
 log = logging.getLogger("flamesense")
@@ -94,6 +95,14 @@ def setup_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
+    if sys.platform == "win32":
+        try:
+            cpu_limit = configured_percent("FLAMESENSE_CPU_LIMIT_PERCENT")
+            if cpu_limit is not None:
+                apply_analysis_cpu_limit(cpu_limit)
+                log.info("分析进程 CPU 配额：%d%%", cpu_limit)
+        except (OSError, ValueError) as exc:
+            log.warning("未能应用分析进程 CPU 配额：%s", exc)
     log.info("%s backend %s starting on %s", APP_NAME, APP_VERSION, HOST)
     yield
     from .model_deployment import stop_current

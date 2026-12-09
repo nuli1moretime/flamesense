@@ -70,14 +70,16 @@ def test_latest_export_scopes_measurements_and_content(client,project_dir,synthe
         ]
         timeline = ET.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
         assert timeline.find(".//s:pane", ns).get("topLeftCell") == "B2"
-        assert timeline.find("s:autoFilter", ns).get("ref") == "A1:P2"
+        assert timeline.find("s:autoFilter", ns).get("ref") == "A1:Q2"
         cells = {cell.get("r"): cell for cell in timeline.findall(".//s:c", ns)}
         assert cells["E1"].findtext("s:is/s:t", namespaces=ns) == "火焰高度"
         assert cells["E2"].findtext("s:v", namespaces=ns) == "2.0"
         assert float(cells["B2"].findtext("s:v", namespaces=ns)) > 46000
         assert cells["F2"].find("s:v", ns) is None
-        assert cells["K2"].findtext("s:is/s:t", namespaces=ns) == "mm"
-        assert cells["O2"].findtext("s:is/s:t", namespaces=ns) == "run2"
+        assert cells["K1"].findtext("s:is/s:t", namespaces=ns) == "蓝焰宽度"
+        assert cells["K2"].find("s:v", ns) is None
+        assert cells["L2"].findtext("s:is/s:t", namespaces=ns) == "mm"
+        assert cells["P2"].findtext("s:is/s:t", namespaces=ns) == "run2"
     catalog=client.get('/api/exports/catalog').json()
     assert len(catalog)==1
     assert catalog[0]['run_count']==2 and catalog[0]['latest_run_id']=='run2'
@@ -87,3 +89,18 @@ def test_latest_export_scopes_measurements_and_content(client,project_dir,synthe
     assert latest['measurement_count']==1 and latest['event_count']==0
     assert latest['measurement_review_count']==latest['event_review_count']==0
     assert client.get('/api/exports/catalog?run_scope=invalid').status_code==422
+
+
+def test_blue_flame_width_exports_numeric_values_and_empty_samples():
+    measurements = [
+        ["media_id", "analysis_run_id", "time_s", "frame_index", "metric", "value", "unit", "source"],
+        ["video", "run", 1.0, 10, "blue_flame_width", 11.84, "mm", "ai"],
+        ["video", "run", 1.1, 11, "blue_flame_width", None, "mm", "ai"],
+    ]
+    with zipfile.ZipFile(io.BytesIO(encode_tables({"Measurements": measurements}, "xlsx"))) as workbook:
+        ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+        timeline = ET.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        cells = {cell.get("r"): cell for cell in timeline.findall(".//s:c", ns)}
+        assert cells["K1"].findtext("s:is/s:t", namespaces=ns) == "蓝焰宽度"
+        assert cells["K2"].findtext("s:v", namespaces=ns) == "11.84"
+        assert cells["K3"].find("s:v", ns) is None

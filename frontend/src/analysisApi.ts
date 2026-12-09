@@ -15,7 +15,9 @@ export const analysisApi = {
   runs: (id: string, signal?: AbortSignal) => request<AnalysisRun[]>(`${root(id)}/runs`, { signal }),
   start: (id: string, config: AnalysisConfig) => request<AnalysisRun>(`${root(id)}/runs`, body(config)),
   remove: (id: string, run: string) => request<{ok:boolean}>(`${root(id)}/runs/${encodeURIComponent(run)}`, { method: "DELETE" }),
-  cancel: (id: string, run: string) => request<AnalysisRun>(`${root(id)}/runs/${run}/cancel`, { method: "POST" }),
+  cancel: (id: string, run: string) => request<AnalysisRun>(`${root(id)}/runs/${encodeURIComponent(run)}/cancel`, { method: "POST" }),
+  pause: (id: string, run: string) => request<AnalysisRun>(`${root(id)}/runs/${encodeURIComponent(run)}/pause`, { method: "POST" }),
+  resume: (id: string, run: string) => request<AnalysisRun>(`${root(id)}/runs/${encodeURIComponent(run)}/resume`, { method: "POST" }),
   frames: (id: string, run: string, view?: {start:number;end:number}|null, signal?: AbortSignal) => request<AnalysisFrame[]>(`${root(id)}/runs/${run}/frames?limit=5000&overview=true${view?`&start_s=${view.start}&end_s=${view.end}`:""}`, { signal }),
   frameUrl: (id: string, time: number) => `${boot.apiBase}${root(id)}/frame?time_s=${time}&flame_token=${encodeURIComponent(boot.token)}`,
 };

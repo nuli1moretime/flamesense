@@ -170,9 +170,14 @@ def test_resource_migration_failure_retains_old_pointer(isolated,tmp_path,monkey
 
 @pytest.mark.parametrize('include_videos',[False,True])
 def test_project_backup_restores_data_and_optional_originals(client,project_dir,synthetic_video,tmp_path,include_videos):
+    from app.analysis import source_identity
     from app.state import store
     client.post('/api/project/create',json={'name':'backup','path':str(project_dir)}).raise_for_status()
     media=client.post('/api/media/import',json={'paths':[str(synthetic_video)]}).json()['items'][0]['media']
+    database = store.current().db
+    source_row = database.query_one("SELECT * FROM media_assets WHERE id=?", (media['id'],))
+    database.execute("INSERT INTO media_analysis_configs(media_id,config_json,source_json,updated_at) VALUES(?,?,?,?)",
+                     (media['id'], "{}", json.dumps(source_identity(source_row)), "2026-12-01"))
     (project_dir/'cache/should-not-back-up.txt').write_text('cache')
     backup=tmp_path/'backups';backup.mkdir()
     response=client.post('/api/project/archive',json={'destination':str(backup),'include_videos':include_videos})
@@ -187,6 +192,8 @@ def test_project_backup_restores_data_and_optional_originals(client,project_dir,
     assert result.status_code==200,result.text
     row=store.current().db.query_one('SELECT file_path FROM media_assets WHERE id=?',(media['id'],))
     path=Path(row['file_path'])
+    saved = store.current().db.query_one('SELECT source_json FROM media_analysis_configs WHERE media_id=?', (media['id'],))
+    assert Path(json.loads(saved['source_json'])['path']) == path
     if include_videos:
         assert path.is_relative_to(restored) and path.read_bytes()==synthetic_video.read_bytes()
         assert path.stat().st_mtime_ns==synthetic_video.stat().st_mtime_ns

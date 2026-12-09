@@ -40,6 +40,10 @@ samples/
 *.onnx
 *.safetensors
 *.ckpt
+*.ggml
+/storage.json
+迁移清单.json
+FlameSense-迁移包/
 .env
 .env.*
 !.env.example

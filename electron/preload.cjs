@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("flameShell", {
   isElectron: true,
   platform: process.platform,
+  saveExcelExports: (options) => ipcRenderer.invoke("flame:save-excel-exports", options),
   pickFolder: (options) => ipcRenderer.invoke("flame:pick-folder", options),
   pickFiles: (options) => ipcRenderer.invoke("flame:pick-files", options),
   reveal: (target) => ipcRenderer.invoke("flame:reveal", target),

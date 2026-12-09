@@ -50,6 +50,10 @@ class BaselineAnalyzer:
         segmentation = self.segmenter.segment(frame, self.config)
         ys, xs = np.nonzero(segmentation.mask)
         metrics, front = flame_metrics(np.column_stack((xs, ys)), self.config)
+        # A missing blue ring is a valid observation, not a zero-width ring.
+        # Keep it nullable so the curve and exports can leave that sample blank.
+        if self.config.detect_blue_flame:
+            metrics["blue_flame_width"] = segmentation.blue_flame_width_px
         pyrolysis = self._surface_change(frame, segmentation.mask)
         if pyrolysis["point"] is not None:
             metrics["pyrolysis_axial_distance"] = axial_position(pyrolysis["point"], self.config)

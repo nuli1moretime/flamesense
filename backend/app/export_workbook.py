@@ -17,6 +17,7 @@ SHEET_NAMES = {
 
 METRICS = {
     "flame_height": "火焰高度", "flame_width": "火焰宽度", "flame_area": "火焰面积",
+    "blue_flame_width": "蓝焰宽度",
     "flame_top": "火焰顶部位置", "flame_bottom": "火焰底部位置", "flame_bottom_rate": "火焰底部移动速率",
     "flame_axial_distance": "沿轴火焰前锋位置", "flame_perpendicular_extent": "垂直轴线最大延伸",
     "flame_spread_rate": "沿轴可见前锋速率", "pyrolysis_axial_distance": "热解候选前锋位置",
@@ -33,6 +34,7 @@ STATUS = {
     "online": "在线", "missing": "离线", "error": "读取异常", "invalid": "无法读取",
     "pending": "待复核", "confirmed": "已确认", "rejected": "已驳回", "completed": "已完成",
     "running": "分析中", "cancelling": "正在取消", "cancelled": "已取消", "failed": "失败", "interrupted": "已中断",
+    "pausing": "正在暂停", "paused": "已暂停",
 }
 SOURCES = {"ai": "算法测量", "final": "复核后结果"}
 ACTIONS = {"edit": "修改", "confirm": "确认", "reject": "驳回", "undo": "撤销"}
@@ -70,7 +72,8 @@ PRIMARY_COLUMNS = {
     "Event_Reviews": ("action", "created_at", "note"),
 }
 ID_NAMES = dict(zip(SHEET_NAMES, ("素材编号", "测量编号", "事件编号", "分析编号", "修订编号", "复核记录编号")))
-TIMELINE_METRICS = ("flame_height", "flame_width", "flame_area", "flame_top", "flame_bottom", "flame_bottom_rate")
+TIMELINE_METRICS = ("flame_height", "flame_width", "flame_area", "flame_top", "flame_bottom", "flame_bottom_rate",
+                    "blue_flame_width")
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PACKAGE_REL = "http://schemas.openxmlformats.org/package/2006/relationships"

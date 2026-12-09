@@ -262,8 +262,8 @@ class AnalysisManager:
         self.live: LiveAnalysis | None = None
         # The previous process cannot still own this process's worker slot.
         ctx.db.execute("UPDATE analysis_runs SET status='interrupted',error_message=?,finished_at=? "
-                       "WHERE status IN ('running','pending','cancelling')",
-                       ("上次进程中断；结果保留。可在任务中心从有效检查点继续。", now_iso()))
+                       "WHERE status IN ('running','pending','pausing','cancelling')",
+                       ("上次进程中断；结果保留。可从有效检查点继续。", now_iso()))
 
     def _row(self, media_id: str, run_id: str) -> dict:
         row = self.ctx.db.query_one("SELECT * FROM analysis_runs WHERE id=? AND media_id=?", (run_id, media_id))
@@ -282,6 +282,16 @@ class AnalysisManager:
         if media is None:
             media = MediaService(self.ctx).get_row(row["media_id"])
         output["source_matches"] = source_matches(media, config["source"])
+        output["pause_supported"] = True
+        if row["status"] in ("paused", "interrupted", "cancelled", "failed"):
+            checkpoint = self.ctx.db.query_one("SELECT 1 FROM analysis_checkpoints WHERE run_id=?", (row["id"],))
+            task = self.ctx.db.query_one("SELECT status,error_message FROM tasks WHERE task_type='analysis' AND run_id=?", (row["id"],))
+            output["resume_queued"] = bool(task and task["status"] == "queued")
+            output["can_resume"] = bool(checkpoint and output["source_matches"] and not output["resume_queued"])
+            if output["can_resume"] and output["error_message"] == "上次进程中断；结果保留。可在任务中心从有效检查点继续。":
+                output["error_message"] = "上次进程中断，已保存的结果可以继续分析。"
+            if task and task["status"] == "failed" and task["error_message"]:
+                output["error_message"] = task["error_message"]
         output["mode"] = config.get("algorithm", {}).get("mode", "opencv_baseline")
         algorithm = config.get("algorithm", {})
         output["algorithm_name"] = algorithm.get("label") or ("SAM 3" if output["mode"] == "sam3_flame" else "OpenCV 基线")
@@ -391,7 +401,7 @@ class AnalysisManager:
                 algorithm = segmenter.status()
                 if algorithm_version is not None and algorithm["version"] != algorithm_version:
                     raise conflict("排队模型版本已变化，请重新创建任务", "algorithm_changed")
-                if algorithm["mode"] == "sam3_flame":
+                if algorithm["mode"] == "sam3_flame" and not algorithm.get("fixed_parameters"):
                     algorithm.update(prompt=config.sam3_prompt, threshold=config.sam3_score_threshold,
                                      mask_threshold=config.sam3_mask_threshold)
                 payload = {"processing": (options or ProcessingOptions()).model_dump(), "geometry": config.model_dump(), "source": source,
@@ -420,15 +430,21 @@ class AnalysisManager:
     def resume(self, media_id: str, run_id: str) -> dict:
         with self.lock:
             run = self._row(media_id, run_id)
-            if run["status"] not in ("interrupted", "cancelled", "failed"):
+            if run["status"] not in ("paused", "interrupted", "cancelled", "failed"):
                 raise conflict("该分析当前不能恢复", "invalid_resume")
             payload = json.loads(run["config_json"])
             row = MediaService(self.ctx).get_row(media_id)
             if not source_matches(row, payload["source"]):
                 raise conflict("原视频已变化，不能继续旧分析", "source_changed")
             segmenter = configured_segmenter(run["algo_version"])
-            if run["algo_version"] != segmenter.status()["version"]:
+            algorithm = segmenter.status()
+            if run["algo_version"] != algorithm["version"]:
                 raise conflict("算法版本已变化，请新建分析", "algorithm_changed")
+            config = AnalysisConfig.model_validate(payload["geometry"])
+            blue_method = algorithm.get("blue_flame_method")
+            if (config.detect_blue_flame and blue_method
+                    and payload.get("algorithm", {}).get("blue_flame_method") != blue_method):
+                raise conflict("蓝焰识别方式已更新，请新建分析", "algorithm_changed")
             saved = self.ctx.db.query_one("SELECT state_json FROM analysis_checkpoints WHERE run_id=?", (run_id,))
             if not saved:
                 raise conflict("没有有效检查点，请新建分析", "checkpoint_missing")
@@ -441,7 +457,7 @@ class AnalysisManager:
                 self.cancel_event = threading.Event()
                 self.active_media, self.active_run = media_id, run_id
                 self.ctx.db.execute("UPDATE analysis_runs SET status='running',error_message=NULL,finished_at=NULL WHERE id=?", (run_id,))
-                self.thread = threading.Thread(target=self._run, args=(run_id, row, AnalysisConfig.model_validate(payload["geometry"]),
+                self.thread = threading.Thread(target=self._run, args=(run_id, row, config,
                     payload["source"], directory, ProcessingOptions.model_validate(payload.get("processing", {})), segmenter, json.loads(saved["state_json"])),
                     kwargs={"nearest_frame": payload.get("sampling_grid") == "nearest_frame",
                             "observe_droplets": payload.get("droplet_observation_version") == DROPLET_OBSERVATION_VERSION}, daemon=True)
@@ -453,10 +469,30 @@ class AnalysisManager:
 
     # 请求工作线程协作停止。
     # 终止状态由线程完成提交和资源释放后写入。
+    def pause(self, media_id: str, run_id: str) -> dict:
+        with self.lock:
+            row = self._row(media_id, run_id)
+            if row["status"] == "pausing":
+                return self.public(row)
+            if row["status"] != "running" or self.active_run != run_id:
+                raise conflict("只有正在运行的分析可以暂停", "invalid_pause")
+            with self.ctx.db.connect() as conn:
+                conn.execute("UPDATE analysis_runs SET status='pausing' WHERE id=?", (run_id,))
+                conn.execute("UPDATE tasks SET status='pausing',current_stage='正在保存检查点' "
+                             "WHERE task_type='analysis' AND run_id=?", (run_id,))
+            self.cancel_event.set()
+            return self.public(self._row(media_id, run_id))
+
     def cancel(self, media_id: str, run_id: str) -> dict:
         with self.lock:
             row = self._row(media_id, run_id)
-            if row["status"] in ("running", "cancelling") and self.active_run == run_id:
+            if row["status"] == "paused":
+                with self.ctx.db.connect() as conn:
+                    stamp = now_iso()
+                    conn.execute("UPDATE analysis_runs SET status='cancelled',finished_at=? WHERE id=?", (stamp, run_id))
+                    conn.execute("UPDATE tasks SET status='cancelled',current_stage='已取消',finished_at=? "
+                                 "WHERE task_type='analysis' AND run_id=?", (stamp, run_id))
+            elif row["status"] in ("running", "cancelling") and self.active_run == run_id:
                 self.cancel_event.set()
                 self.ctx.db.execute("UPDATE analysis_runs SET status='cancelling' WHERE id=? AND status='running'", (run_id,))
             return self.public(self._row(media_id, run_id))
@@ -722,10 +758,22 @@ class AnalysisManager:
                 log.warning("无法写入分析性能记录 %s", run_id)
             with self.lock:
                 try:
-                    result = (final_status, 1 if final_status == "completed" else progress, error_message, now_iso(), run_id)
+                    # A cooperative stop requested by pause is only committed as
+                    # paused after the final checkpoint flush above.  A regular
+                    # cancel remains cancelled; failures always stay failed.
+                    if final_status != "failed":
+                        requested = self._row(row["id"], run_id)["status"]
+                        if requested == "pausing":
+                            final_status = "paused"
+                        elif requested == "cancelling":
+                            final_status = "cancelled"
+                    result = (final_status, 1 if final_status == "completed" else progress, error_message,
+                              None if final_status == "paused" else now_iso(), run_id)
                     with self.ctx.db.connect() as conn:
                         conn.execute("UPDATE analysis_runs SET status=?,progress=?,error_message=?,finished_at=? WHERE id=?", result)
                         conn.execute("UPDATE tasks SET status=?,progress=?,error_message=?,finished_at=? WHERE task_type='analysis' AND run_id=?", result)
+                        if final_status == "paused":
+                            conn.execute("UPDATE tasks SET current_stage='检查点已保存' WHERE task_type='analysis' AND run_id=?", (run_id,))
                 finally:
                     self.live = None
                     _worker_slot.release()

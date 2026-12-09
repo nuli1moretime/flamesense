@@ -4,7 +4,7 @@ import {request} from "./api";
 export interface ProcessingOptions {segment_s:number;adaptive:boolean;change_threshold:number;dense_interval_s:number;dense_window_s:number}
 import type { AnalysisPhase } from "./analysisTypes";
 export interface Task {id:string;task_type:string;parent_task_id:string|null;status:string;progress:number;current_stage:string;checkpoint:string|null;retry_count:number;error_message:string|null;run_id:string|null;created_at:string;started_at:string|null;finished_at:string|null;payload:{name?:string;media_id?:string;draft_id?:string;analysis_run_id?:string};result:{response_text:string;usage_json:string}|null;processed_frames?:number;analysis_phase?:AnalysisPhase;remaining_seconds?:number|null}
-export interface Preflight {media_id:string;name?:string;ready:boolean;error?:string;warnings:string[]}
+export interface Preflight {media_id:string;name?:string;ready:boolean;error?:string;warnings:string[];algorithm_label?:string}
 export interface CloudConfig {mode:"personal"|"laboratory";endpoint:string;model:string;max_calls:number;max_images:number;max_output_tokens:number;budget:number;reserve_per_call:number}
 export interface CloudState {config:CloudConfig;has_key:boolean;calls_used:number;reserved:number;protocol:string}
 export interface Candidate {id:string;ai_type:string;ai_start_s:number;ai_end_s:number;review_status:string;important:number;display_name:string}
