@@ -13,6 +13,7 @@ import type {
   SystemInfo,
   ValidationReport,
 } from "./types";
+import type { ExcelExportOptions, ExcelExportResult } from "./exportTypes";
 
 export interface BootInfo {
   token: string;
@@ -27,6 +28,7 @@ declare global {
     __FLAME_BOOT__?: BootInfo;
     flameShell?: {
       isElectron: boolean;
+      saveExcelExports?: (options: ExcelExportOptions) => Promise<ExcelExportResult>;
       pickFolder: (options: { title: string; initial?: string }) => Promise<PickResult>;
       pickFiles: (options: { title: string; initial?: string; multiple: boolean; kind?: "video" | "archive" }) => Promise<PickResult>;
       reveal: (target: string) => Promise<{ ok: boolean }>;

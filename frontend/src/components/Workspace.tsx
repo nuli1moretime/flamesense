@@ -562,6 +562,7 @@ export function Workspace(props: WorkspaceProps) {
           onSeek={seek}
           onImport={runImport}
           analysisFrames={analysis.frames}
+          trendFrames={analysis.trendFrames}
           framesLoading={analysis.framesLoading}
           framesError={analysis.framesError}
           onRetryFrames={analysis.retryFrames}

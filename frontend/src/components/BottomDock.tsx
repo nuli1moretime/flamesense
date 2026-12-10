@@ -23,6 +23,8 @@ interface BottomDockProps {
   onSeek: (time: number) => void;
   onImport: () => void;
   analysisFrames?: AnalysisFrame[];
+  /** Optional full saved-frame stream used by the derived bottom trend curve. */
+  trendFrames?: AnalysisFrame[];
   framesLoading?: boolean;
   framesError?: string | null;
   onRetryFrames?: () => void;
@@ -45,7 +47,7 @@ const TABS: { id: DockTab; label: string; icon: ReactNode; badge?: string }[] = 
 ];
 
 // 时间轴和测量曲线共用秒为单位的可见窗口。缩放或平移窗口本身不改变播放头。
-export function BottomDock({ active,onTabChange,framesLoading=false,framesError=null,onRetryFrames,onViewChange,media, time, duration, onSeek, onImport, analysisFrames = [], analysisRun = null, analysisRuns=[], onAnalysisRun, events = [], selectedEventId=null, onSelectEvent=()=>undefined, onEventRange=()=>undefined, eventsLocked=false,onResetLayout,importantOnly=true,onImportantOnly }: BottomDockProps) {
+export function BottomDock({ active,onTabChange,framesLoading=false,framesError=null,onRetryFrames,onViewChange,media, time, duration, onSeek, onImport, analysisFrames = [], trendFrames, analysisRun = null, analysisRuns=[], onAnalysisRun, events = [], selectedEventId=null, onSelectEvent=()=>undefined, onEventRange=()=>undefined, eventsLocked=false,onResetLayout,importantOnly=true,onImportantOnly }: BottomDockProps) {
   const [collapsed, setCollapsed] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
 
@@ -166,7 +168,7 @@ export function BottomDock({ active,onTabChange,framesLoading=false,framesError=
           )}
 
           {active === "curves" && (
-            <MeasurementCurves loading={framesLoading} error={framesError} onRetry={onRetryFrames} runs={analysisRuns} onRun={onAnalysisRun} frames={analysisFrames} run={analysisRun} time={time} onSeek={onSeek} events={shownEvents} onSelectEvent={onSelectEvent} view={view}/>
+            <MeasurementCurves loading={framesLoading} error={framesError} onRetry={onRetryFrames} runs={analysisRuns} onRun={onAnalysisRun} frames={analysisFrames} trendFrames={trendFrames ?? analysisFrames} run={analysisRun} time={time} onSeek={onSeek} events={shownEvents} onSelectEvent={onSelectEvent} view={view}/>
           )}
 
 

@@ -13,6 +13,8 @@ export interface AnalysisConfig {
   calibration: { pixel_length: number; real_length: number; unit: "mm" | "cm" | "m"; points: [Point, Point] | null } | null;
   sample_interval_s: number; start_s: number; end_s: number | null;
   sam3_prompt?: string; sam3_score_threshold?: number; sam3_mask_threshold?: number;
+  // 蓝焰识别是按运行冻结的开关；旧配置没有该字段时按未启用处理。
+  detect_blue_flame?: boolean;
   flame_hue_max: number; flame_saturation_min: number; flame_value_min: number;
   min_flame_area_px: number; pyrolysis_change_threshold: number; cable_band_px: number;
 }
@@ -38,10 +40,14 @@ export interface AnalysisFrame {
 }
 // 每次运行带有自己的配置。source_matches 表示当前文件仍与分析时的来源匹配，决定能否叠加历史结果。
 export interface AnalysisRun {
-  id: string; media_id: string; status: "running" | "cancelling" | "completed" | "cancelled" | "failed" | "interrupted";
+  id: string; media_id: string;
+  status: "running" | "pausing" | "paused" | "cancelling" | "completed" | "cancelled" | "failed" | "interrupted";
   progress: number; processed_frames: number; error_message: string | null;
   created_at: string; config: AnalysisConfig; source_matches: boolean; algo_version: string;
   algorithm_name?: string; mode?: string;
+  pause_supported?: boolean;
+  can_resume?: boolean;
+  resume_queued?: boolean;
   droplet_data_available?: boolean;
   persisted_frames?: number;
   analysis_phase?: AnalysisPhase;
@@ -49,4 +55,17 @@ export interface AnalysisRun {
 }
 export type AnalysisPhase = "loading" | "processing" | "finalizing";
 export type EditMode = "axis" | "roi" | "zero" | "gravity" | "calibration" | null;
-export interface ConfigPayload { config: AnalysisConfig; saved: boolean; source_matches: boolean; model: { mode: string; message: string; version: string; label?: string } }
+export interface ConfigPayload {
+  config: AnalysisConfig;
+  saved: boolean;
+  source_matches: boolean;
+  model: {
+    mode: string;
+    message: string;
+    version: string;
+    label?: string;
+    // 当前推理后端是否实现蓝焰候选筛查与宽度测量。
+    supports_blue_flame?: boolean;
+    fixed_parameters?: boolean;
+  };
+}

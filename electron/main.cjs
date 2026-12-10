@@ -10,12 +10,44 @@ const path = require("node:path");
 const isDev = !app.isPackaged;
 const ROOT = isDev ? path.resolve(__dirname, "..") : path.join(process.resourcesPath, "flamesense");
 app.setName("FlameSense");
+
+function readStorageProfile() {
+  if (isDev || process.env.FLAMESENSE_DESKTOP_DATA) return null;
+  const profilePath = path.join(ROOT, "storage.json");
+  if (!fs.existsSync(profilePath)) return null;
+  const profile = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+  for (const key of ["stateRoot", "resourceRoot"]) {
+    const value = profile?.[key];
+    const normalized = typeof value === "string" ? path.resolve(value) : "";
+    if (typeof value !== "string" || !path.isAbsolute(value) || path.dirname(normalized) === normalized) {
+      throw new Error(`storage.json 的 ${key} 必须为独立目录的绝对路径。`);
+    }
+    profile[key] = normalized;
+  }
+  if (path.relative(profile.stateRoot, profile.resourceRoot) === "") {
+    throw new Error("应用数据和模型资源必须使用不同的目录。");
+  }
+  return profile;
+}
+
+const storage = readStorageProfile();
+const portableData = storage ? path.join(storage.stateRoot, "data") : null;
+const portableTemp = storage ? path.join(storage.stateRoot, "tmp") : null;
 // 新安装的数据统一放入本机目录；已有 Chromium 配置保留原路径以兼容升级。
 const localData = path.join(process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local"), "FlameSense");
 const legacyDesktop = path.join(app.getPath("appData"), "FlameSense Desktop");
-const desktopData = process.env.FLAMESENSE_DESKTOP_DATA || (fs.existsSync(legacyDesktop) ? legacyDesktop : path.join(localData, "desktop"));
+const desktopData = storage ? path.join(storage.stateRoot, "desktop")
+  : process.env.FLAMESENSE_DESKTOP_DATA || (fs.existsSync(legacyDesktop) ? legacyDesktop : path.join(localData, "desktop"));
 fs.mkdirSync(desktopData, { recursive: true });
 app.setPath("userData", desktopData);
+if (storage) {
+  const logs = path.join(portableData, "logs");
+  fs.mkdirSync(logs, { recursive: true });
+  fs.mkdirSync(portableTemp, { recursive: true });
+  app.setPath("sessionData", desktopData);
+  app.setPath("temp", portableTemp);
+  app.setAppLogsPath(logs);
+}
 const RUNTIME_DIR = isDev && !process.env.FLAMESENSE_DESKTOP_DATA ? path.join(ROOT, ".runtime") : path.join(desktopData, "runtime");
 const RUNTIME_FILE = path.join(RUNTIME_DIR, "backend.json");
 const BACKEND_LOG = path.join(RUNTIME_DIR, "backend.log");
@@ -111,7 +143,12 @@ async function ensureBackend() {
     env.FLAMESENSE_INSTALL_DIR = path.dirname(process.resourcesPath);
     delete env.PYTHONHOME;
     delete env.FLAMESENSE_TOKEN;
-    if (!process.env.FLAMESENSE_DESKTOP_DATA) {
+    if (storage) {
+      env.FLAMESENSE_HOME = portableData;
+      env.FLAMESENSE_RESOURCE_DIR = storage.resourceRoot;
+      env.TEMP = portableTemp;
+      env.TMP = portableTemp;
+    } else if (!process.env.FLAMESENSE_DESKTOP_DATA && !env.FLAMESENSE_HOME) {
       const legacyHome = path.join(app.getPath("appData"), "FlameSense");
       env.FLAMESENSE_HOME = fs.existsSync(legacyHome) ? legacyHome : path.join(localData, "data");
     }
@@ -260,6 +297,85 @@ function requireWorkspace(event) {
     throw new Error("此操作仅可从本地工作台调用。");
   }
 }
+
+function excelFileStem(videoName) {
+  let stem = Array.from(videoName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/\.(mp4|mov|m4v|avi|mkv|wmv|webm|mpeg|mpg|mts|m2ts|flv|ts|3gp)$/i, "")
+    .replace(/^[ .]+|[ .]+$/g, "")).slice(0, 90).join("").replace(/[ .]+$/g, "");
+  if (/^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem)) {
+    stem = "_" + stem;
+  }
+  return stem || "视频";
+}
+
+ipcMain.handle("flame:save-excel-exports", async (event, options) => {
+  requireWorkspace(event);
+  const runtime = readRuntime();
+  if (!isLocalRuntime(runtime) || runtime.url !== appOrigin || typeof runtime.token !== "string") {
+    throw new Error("本地分析服务未就绪");
+  }
+  const { videos, run_scope, include_measurements, include_events, include_reviews } = options ?? {};
+  if (!Array.isArray(videos) || videos.length < 1 || videos.length > 500 ||
+      new Set(videos.map(video => video?.id)).size !== videos.length ||
+      videos.some(video => typeof video?.id !== "string" || typeof video?.name !== "string" ||
+        !video.id || video.name.length > 1024) ||
+      !["all", "latest"].includes(run_scope) ||
+      [include_measurements, include_events, include_reviews].some(value => typeof value !== "boolean")) {
+    throw new Error("导出选项无效");
+  }
+  const choice = await dialog.showOpenDialog(mainWindow, {
+    title: "选择 Excel 保存文件夹",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (choice.canceled || !choice.filePaths[0]) return { canceled: true };
+  const folder = choice.filePaths[0];
+  const files = [];
+  const failures = [];
+  for (const video of videos) {
+    try {
+      const response = await fetch(runtime.url + "/api/exports", {
+        method: "POST",
+        headers: { "X-Flame-Token": runtime.token, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: "xlsx", media_ids: [video.id], run_scope,
+          include_measurements, include_events, include_reviews,
+        }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === "string" ? error.detail : "工作簿生成失败");
+      }
+      const content = Buffer.from(await response.arrayBuffer());
+      const stem = excelFileStem(video.name);
+      for (let number = 1; ; number++) {
+        const file = number === 1 ? stem + ".xlsx" : stem + " (" + number + ").xlsx";
+        const target = path.join(folder, file);
+        let handle;
+        try {
+          handle = await fs.promises.open(target, "wx");
+        } catch (error) {
+          if (error.code === "EEXIST") continue;
+          throw error;
+        }
+        try {
+          try {
+            await handle.writeFile(content);
+          } finally {
+            await handle.close();
+          }
+        } catch (error) {
+          await fs.promises.unlink(target).catch(() => {});
+          throw error;
+        }
+        files.push(file);
+        break;
+      }
+    } catch (error) {
+      failures.push({ name: video.name, message: error.message });
+    }
+  }
+  return { folder, files, failures };
+});
 
 ipcMain.handle("flame:pick-folder", async (event, options = {}) => {
   requireWorkspace(event);

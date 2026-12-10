@@ -87,7 +87,7 @@ def _assert_tasks_stopped():
     if ctx:
         from ..tasks import manager
         manager(ctx).synchronize()
-        if ctx.db.scalar("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running','cancelling','blocked')"):
+        if ctx.db.scalar("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running','pausing','cancelling','blocked')"):
             from ..errors import conflict
             raise conflict("仍有后台任务，请先在任务中心取消并等待停止，再关闭或切换项目")
 

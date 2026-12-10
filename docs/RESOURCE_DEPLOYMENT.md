@@ -23,6 +23,19 @@
 
 已有安装的 `%APPDATA%\FlameSense`、`FlameSense Desktop` 设置会继续使用原位置，避免升级时丢失历史配置。开发/测试通过 `FLAMESENSE_HOME`、`FLAMESENSE_DESKTOP_DATA` 或 `FLAMESENSE_RESOURCE_DIR` 显式隔离时，目录按启动参数选择。
 
+桌面发行版可以通过 `resources/flamesense/storage.json` 指定固定位置。两个值均为本机的绝对路径，模型目录可以指向已有的 FlameSense 资源目录。这份配置只决定启动时读取的位置，文件需要提前迁入对应目录。项目和视频继续使用各自的路径。
+
+```json
+{
+  "stateRoot": "D:/FlameSense",
+  "resourceRoot": "D:/FlameSense/resources"
+}
+```
+
+此例的桌面状态、应用设置、日志和临时文件保存在 `stateRoot` 下的 `desktop`、`data` 和 `tmp`。随电脑变化的 `storage.json` 由使用者保存。
+
+Windows 可以在启动前设置 `FLAMESENSE_CPU_LIMIT_PERCENT`，限制分析后端和子进程的 CPU 配额。设置 `FLAMESENSE_SAM3_GPU_DUTY_PERCENT` 可调节原生 SAM 3 的 CUDA 帧间计算占比。两项都接受 1 至 100 的整数，默认不启用。CUDA 单帧运行时仍可能出现更高的瞬时利用率。
+
 资源目录布局：
 
 ```text

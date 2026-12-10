@@ -71,6 +71,9 @@ class AnalysisConfig(BaseModel):
     sam3_prompt: Sam3Prompt = "flame"
     sam3_score_threshold: float = Field(default=0.5, ge=0, le=1)
     sam3_mask_threshold: float = Field(default=0.5, ge=0, le=1)
+    # Native SAM 3 can optionally run a second, gated prompt at the flame
+    # base.  It is deliberately opt-in because blue rings are intermittent.
+    detect_blue_flame: bool = False
     flame_hue_max: int = Field(default=45, ge=0, le=90)
     flame_saturation_min: int = Field(default=65, ge=0, le=255)
     flame_value_min: int = Field(default=120, ge=0, le=255)

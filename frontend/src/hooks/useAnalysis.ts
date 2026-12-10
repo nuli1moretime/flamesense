@@ -42,7 +42,12 @@ export function useAnalysis(media: MediaAsset | null, toast: (kind: "success" | 
     media && runId ? analysisApi.frames(media.id, runId, view, signal) : Promise.resolve([]),
     [media?.id, runId, view?.start, view?.end, persistedFrames, revision]);
   const frameResource = useLatestList<AnalysisFrame>(media && runId ? JSON.stringify([media.id, runId]) : null, loadFrames, 80);
-  const { data: frames, setData: setFrames } = frameResource;
+  const { data: loadedFrames, setData: setFrames } = frameResource;
+  // 曲线需要在当前窗口外额外读取一个短边界，避免局部趋势在窗口边缘断掉；
+  // 播放器/标注层仍只消费当前可见窗口的数据。
+  const frames = useMemo(() => view
+    ? loadedFrames.filter(frame => frame.time_s >= view.start && frame.time_s <= view.end)
+    : loadedFrames, [loadedFrames, view?.start, view?.end]);
 
 
   useEffect(() => {
@@ -59,7 +64,7 @@ export function useAnalysis(media: MediaAsset | null, toast: (kind: "success" | 
     return () => { generation.current++; };
   }, [media?.id, media?.file_path, media?.duration_s,revision,requestedRunId]);
 
-  const running = runs.some((run) => run.status === "running" || run.status === "cancelling");
+  const running = runs.some((run) => run.resume_queued || ["running", "pausing", "cancelling"].includes(run.status));
   useEffect(() => {
     if (!media || !running) return;
     const controller = new AbortController();
@@ -145,6 +150,14 @@ export function useAnalysis(media: MediaAsset | null, toast: (kind: "success" | 
     const updated = await analysisApi.cancel(media.id, activeRun.id);
     if (epoch === generation.current) setRuns((previous) => previous.map((run) => run.id === updated.id ? updated : run));
   });
+  const controlRun = (action: "pause" | "resume") => perform(async () => {
+    if (!media || !activeRun) return;
+    const epoch = generation.current;
+    const updated = await analysisApi[action](media.id, activeRun.id);
+    if (epoch !== generation.current) return;
+    setRuns(previous => previous.map(run => run.id === updated.id ? updated : run));
+    setTrial(null);
+  });
   const removeRun = (id: string) => perform(async () => {
     if (!media) return;
     const epoch = generation.current;
@@ -157,8 +170,9 @@ export function useAnalysis(media: MediaAsset | null, toast: (kind: "success" | 
     setMode(null);
     toast("success", "分析记录已删除");
   });
-  return { config, setConfig, payload, settingsChanged, runs, runId, setRunId, activeRun, frames, preview, trialPending,
-    clearPreview, mode, setMode, busy, error: error ?? progressError, framesError: frameResource.error, framesLoading: frameResource.loading, retryFrames: frameResource.retry, running, save, savePrompt, suggest, inspect, start, cancel, removeRun };
+  return { config, setConfig, payload, settingsChanged, runs, runId, setRunId, activeRun, frames, trendFrames: loadedFrames, preview, trialPending,
+    clearPreview, mode, setMode, busy, error: error ?? progressError, framesError: frameResource.error, framesLoading: frameResource.loading, retryFrames: frameResource.retry, running, save, savePrompt, suggest, inspect, start, cancel,
+    pause: () => controlRun("pause"), resume: () => controlRun("resume"), removeRun };
 }
 
 export type AnalysisController = ReturnType<typeof useAnalysis>;

@@ -81,7 +81,10 @@ class TaskManager:
         from .events import event_manager
         analysis_manager(self.ctx)
         event_manager(self.ctx)
-        for task in self.ctx.db.query_all("SELECT * FROM tasks WHERE task_type IN ('analysis','events') AND run_id IS NOT NULL AND (status IN ('running','cancelling','interrupted') OR (task_type='analysis' AND checkpoint IS NULL))"):
+        for task in self.ctx.db.query_all(
+                "SELECT * FROM tasks WHERE task_type IN ('analysis','events') AND run_id IS NOT NULL "
+                "AND (status IN ('running','pausing','cancelling','interrupted') "
+                "OR (task_type='analysis' AND status<>'queued' AND checkpoint IS NULL))"):
             table = "analysis_runs" if task["task_type"] == "analysis" else "event_passes"
             run = self.ctx.db.query_one(f"SELECT * FROM {table} WHERE id=?", (task["run_id"],))
             if not run:
@@ -92,8 +95,11 @@ class TaskManager:
             if checkpoint:
                 state = json.loads(checkpoint["state_json"])
                 summary = json.dumps({"next_frame": state["next_index"], "progress": state["progress"]})
+            stage = "候选事件检测"
+            if table == "analysis_runs":
+                stage = {"pausing": "正在保存检查点", "paused": "检查点已保存"}.get(run["status"], "分段分析")
             self.ctx.db.execute("UPDATE tasks SET status=?,progress=?,current_stage=?,error_message=?,checkpoint=?,finished_at=? WHERE id=?",
-                                (run["status"], run["progress"], "分段分析" if table == "analysis_runs" else "候选事件检测", run["error_message"], summary, run.get("finished_at"), task["id"]))
+                                (run["status"], run["progress"], stage, run["error_message"], summary, run.get("finished_at"), task["id"]))
         for blocked in self.ctx.db.query_all("SELECT * FROM tasks WHERE status='blocked'"):
             dependency = json.loads(blocked["payload_json"]).get("depends_on")
             predecessor = self.get(dependency)
@@ -106,7 +112,13 @@ class TaskManager:
             if not children:
                 continue
             done = sum(c["status"] in TERMINAL for c in children)
-            status = "completed" if done == len(children) else "running"
+            unfinished = {child["status"] for child in children if child["status"] not in TERMINAL}
+            if not unfinished:
+                status = "completed"
+            elif "paused" in unfinished and unfinished <= {"paused", "blocked"}:
+                status = "paused"
+            else:
+                status = "running"
             stage = f"{done}/{len(children)} 已结束；{sum(c['status'] in ('failed','skipped') for c in children)} 项失败或跳过"
             self.update(parent["id"], status, stage)
             self.ctx.db.execute("UPDATE tasks SET progress=? WHERE id=?", (sum(1 if c["status"] in TERMINAL else c["progress"] for c in children)/len(children), parent["id"]))
@@ -148,7 +160,12 @@ class TaskManager:
                 validate_config(row, config)
                 item["source"] = source_identity(row)
                 item["config"] = config.model_dump()
-                item["algorithm_version"] = payload["model"]["version"]
+                model = payload["model"]
+                item["algorithm_version"] = model["version"]
+                label = model.get("label") or ("SAM 3" if model["mode"] == "sam3_flame" else "OpenCV 基线")
+                if model["mode"] == "sam3_flame" and not model.get("fixed_parameters") and model.get("device") in ("cpu", "cuda"):
+                    label += " " + model["device"].upper()
+                item["algorithm_label"] = label
                 if config.calibration is None:
                     item["warnings"].append("未标定，将保留 px 单位")
                 item["warnings"].append("识别结果需人工复核")
@@ -253,6 +270,28 @@ class TaskManager:
             self.synchronize()
     # 执行取消、重试或续跑。
     # 分派规则取决于任务类型及其持久化状态。
+    def resume_analysis(self, media_id, run_id):
+        from .analysis import analysis_manager
+
+        with self.lock:
+            self.synchronize()
+            analysis = analysis_manager(self.ctx)
+            row = analysis._row(media_id, run_id)
+            if row["status"] not in ("paused", "interrupted", "cancelled", "failed"):
+                raise conflict("该分析当前不能继续", "invalid_resume")
+            status = analysis.public(row)
+            if status["resume_queued"]:
+                return status
+            if not status["source_matches"]:
+                raise conflict("原视频已变化，不能继续旧分析", "source_changed")
+            if not status["can_resume"]:
+                raise conflict("没有有效检查点，请新建分析", "checkpoint_missing")
+            task = self.ctx.db.query_one("SELECT id FROM tasks WHERE task_type='analysis' AND run_id=?", (run_id,))
+            if not task:
+                raise not_found("没有找到对应的分析任务")
+            self.action(task["id"], "resume")
+            return analysis.public(analysis._row(media_id, run_id))
+
     def action(self, task_id, action):
         from .analysis import analysis_manager
         from .events import event_manager
@@ -283,7 +322,7 @@ class TaskManager:
             if action == "cancel":
                 if task["status"] in TERMINAL:
                     return {"ok": True}
-                if task["task_type"] == "analysis" and task["run_id"] and task["status"] == "running":
+                if task["task_type"] == "analysis" and task["run_id"] and task["status"] in ("running", "pausing", "paused"):
                     analysis_manager(self.ctx).cancel(payload["media_id"], task["run_id"])
                 elif task["task_type"] == "events" and task["status"] == "running":
                     event_manager(self.ctx).stop(payload["media_id"], payload["analysis_run_id"], task["run_id"])
@@ -292,7 +331,7 @@ class TaskManager:
                 else:
                     self.update(task_id, "cancelled", "已取消")
             else:
-                if task["status"] not in ("failed", "cancelled", "interrupted", "waiting", "skipped"):
+                if task["status"] not in ("paused", "failed", "cancelled", "interrupted", "waiting", "skipped"):
                     raise conflict("该任务当前不能重试或恢复")
                 if task["task_type"] == "events" and not payload.get("depends_on"):
                     from .vision.events import EventRules

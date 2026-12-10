@@ -31,6 +31,7 @@ class Segmentation:
     confidence: float | None = None
     main_area_px: int | None = None
     main_bottom_px: float | None = None
+    blue_flame_width_px: float | None = None
 
 
 class Segmenter(Protocol):

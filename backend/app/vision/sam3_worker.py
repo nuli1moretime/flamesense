@@ -5,6 +5,7 @@ CPU 使用 FP32；保留 CUDA 原有的 BF16 策略，不改提示词、输入�
 import struct
 import sys
 from pathlib import Path
+from time import perf_counter, sleep
 
 # 标准输出专用于二进制协议，依赖库的日志进入标准错误。
 output = sys.stdout.buffer
@@ -15,6 +16,7 @@ import numpy as np
 import torch
 from PIL import Image
 from transformers import Sam3Model, Sam3Processor
+from app.performance import configured_percent
 from app.vision.inference_runtime import configure_device, ensure_cpu_memory
 
 
@@ -29,6 +31,12 @@ def main():
     processor = Sam3Processor.from_pretrained(checkpoint, local_files_only=True)
     model = Sam3Model.from_pretrained(checkpoint, local_files_only=True,
                                       use_safetensors=True, dtype=dtype).to(device).eval()
+    gpu_limit = configured_percent("FLAMESENSE_SAM3_GPU_DUTY_PERCENT") if device == "cuda" else None
+    if gpu_limit is not None:
+        gpu_start = torch.cuda.Event(enable_timing=True)
+        gpu_end = torch.cuda.Event(enable_timing=True)
+        next_frame_at = 0.0
+        print(f"SAM 3 CUDA 帧间节流目标：{gpu_limit}%", file=sys.stderr)
     output.write(f"ready {device} {str(dtype).removeprefix('torch.')}\n".encode("ascii"))
     output.flush()
     source = sys.stdin.buffer
@@ -48,13 +56,26 @@ def main():
             ensure_cpu_memory(1024**3)
         inputs = processor(images=image, text=prompt, return_tensors="pt")
         sizes = inputs.pop("original_sizes").tolist()
+        if gpu_limit is not None:
+            wait = next_frame_at - perf_counter()
+            if wait > 0:
+                sleep(wait)
+            frame_started = perf_counter()
+            gpu_start.record()
         inputs = {name: tensor.to(device=device, dtype=dtype if tensor.is_floating_point() else tensor.dtype)
                   for name, tensor in inputs.items()}
         result = processor.post_process_instance_segmentation(
             model(**inputs), threshold=threshold, mask_threshold=mask_threshold, target_sizes=sizes
         )[0]
         masks = result["masks"]
-        mask = masks.bool().any(dim=0).cpu().numpy() if len(masks) else np.zeros((height, width), dtype=bool)
+        combined = masks.bool().any(dim=0) if len(masks) else None
+        if gpu_limit is not None:
+            gpu_end.record()
+        mask = combined.cpu().numpy() if combined is not None else np.zeros((height, width), dtype=bool)
+        if gpu_limit is not None:
+            gpu_end.synchronize()
+            gpu_seconds = gpu_start.elapsed_time(gpu_end) / 1000
+            next_frame_at = frame_started + gpu_seconds * 100 / gpu_limit
         output.write(mask.astype(np.uint8).tobytes())
         output.flush()
 

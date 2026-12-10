@@ -14,12 +14,16 @@ import numpy as np
 from ..errors import AppError
 from ..config import USER_HOME
 from ..video_runtime import MemoryGuard
+from .blue_flame import BlueFlameRing
 from .sam3_install import available, local_paths, selected
 from .segmenter import OpenCVSegmenter, Segmentation
 from .inference_runtime import requested_device, accept_ready
 
 VERSION = "sam3-flame-1"
 IDLE_TIMEOUT_S = 90
+BLUE_FLAME_METHOD = "sam3-base-ring-1"
+BLUE_FLAME_PROMPT = b"blue flame"
+BLUE_FLAME_SCORE = 0.25
 
 
 @dataclass
@@ -105,6 +109,7 @@ def configured_segmenter(version=None):
 
 class Sam3Segmenter:
     algorithm = "sam3"
+    supports_blue_flame = True
     def __init__(self, python, checkpoint):
         self.python = python
         self.checkpoint = checkpoint
@@ -114,7 +119,9 @@ class Sam3Segmenter:
     def status(self):
         return {"mode": "sam3_flame", "available": True, "version": VERSION,
                 "trained_weights_available": True, "weight_status": "local", **self.runtime_status(),
-                "message": "SAM 3", "prompt": "flame", "threshold": 0.5, "mask_threshold": 0.5}
+                "message": "SAM 3", "prompt": "flame", "threshold": 0.5, "mask_threshold": 0.5,
+                "supports_blue_flame": self.supports_blue_flame,
+                "blue_flame_method": BLUE_FLAME_METHOD}
 
     def runtime_status(self):
         """加载前报告自动选择；加载后及复用时保留子进程实际设备与精度。"""
@@ -173,26 +180,55 @@ class Sam3Segmenter:
                 pass
         _close_process(process)
 
+    def frame_header(self, height, width, config, prompt):
+        return struct.pack("<IIddH", height, width, config.sam3_score_threshold,
+                           config.sam3_mask_threshold, len(prompt)) + prompt
+
+    def _read_mask(self, height, width):
+        raw = self.process.stdout.read(height * width)
+        if len(raw) != height * width:
+            raise AppError(503, "SAM 3 未返回完整掩膜，请检查内存、显存和分割日志", "sam3_inference_failed")
+        return np.frombuffer(raw, np.uint8).reshape(height, width)
+
+    def _request_mask(self, crop, header):
+        self.process.stdin.write(header)
+        self.process.stdin.write(crop.tobytes())
+        self.process.stdin.flush()
+        return self._read_mask(*crop.shape[:2])
+
+    def _infer_masks(self, crop, config, x, y):
+        """Run the main flame prompt, then gate a base-ring prompt.
+
+        The colour/geometry screen never sends a blue prompt for ordinary
+        frames.  When it finds two compatible blue arcs, the second prompt is
+        sent through the same native worker protocol and its mask is measured
+        only where it overlaps the arcs.  Thus a missing ring remains None.
+        """
+        height, width = crop.shape[:2]
+        main = self._request_mask(crop, self.frame_header(
+            height, width, config, config.sam3_prompt.encode("utf-8")))
+        if not config.detect_blue_flame:
+            return main, None
+        candidate = BlueFlameRing.find(crop, main, config, x, y)
+        if candidate is None:
+            return main, None
+        context = crop[candidate.context_rows, candidate.context_columns]
+        height, width = context.shape[:2]
+        header = (struct.pack("<IIddH", height, width, BLUE_FLAME_SCORE, .5,
+                              len(BLUE_FLAME_PROMPT)) + BLUE_FLAME_PROMPT)
+        return main, candidate.width(self._request_mask(context, header))
+
     def segment(self, frame, config):
         started = perf_counter()
         roi = config.roi
         x, y = int(roi.x), int(roi.y)
         right = min(config.width, int(np.ceil(roi.x + roi.width)))
         bottom = min(config.height, int(np.ceil(roi.y + roi.height)))
-        height, width = bottom - y, right - x
-        prompt = config.sam3_prompt.encode("utf-8")
+        crop = frame[y:bottom, x:right]
         try:
-            self.process.stdin.write(struct.pack("<IIddH", height, width, config.sam3_score_threshold,
-                                                config.sam3_mask_threshold, len(prompt)))
-            self.process.stdin.write(prompt)
-            self.process.stdin.write(frame[y:bottom, x:right].tobytes())
-            self.process.stdin.flush()
-            raw = self.process.stdout.read(height * width)
+            local, blue_width = self._infer_masks(crop, config, x, y)
         except OSError as exc:
             raise AppError(503, "SAM 3 推理进程退出，请检查内存、显存和分割日志", "sam3_inference_failed") from exc
-        if len(raw) != height * width:
-            raise AppError(503, "SAM 3 未返回完整掩膜，请检查内存、显存和分割日志", "sam3_inference_failed")
-        local = np.frombuffer(raw, np.uint8).reshape(height, width)
         mask = np.zeros(frame.shape[:2], np.uint8)
         mask[y:bottom, x:right] = local
         contours, _ = cv2.findContours(local, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -222,4 +258,5 @@ class Sam3Segmenter:
                 points = points[np.linspace(0, len(points) - 1, 200).astype(int)]
             polygons.append((points + [x, y]).astype(float).tolist())
         return Segmentation(mask, polygons, area, None, (perf_counter() - started) * 1000,
-                            main_area_px=main_area, main_bottom_px=main_bottom)
+                            main_area_px=main_area, main_bottom_px=main_bottom,
+                            blue_flame_width_px=blue_width)
