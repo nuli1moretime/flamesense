@@ -3,6 +3,7 @@
 协议与 SAM 3 相同；这三种模型采用清单中的固定参数，不使用文本提示。
 CPU 与 CUDA 共用相同的 FP32 预处理、推理及原图尺寸后处理。
 """
+# 推理工作进程通过标准输入输出协议接收图像帧并返回掩膜，避免在 API 进程中加载模型。
 import sys
 from pathlib import Path
 output=sys.stdout.buffer

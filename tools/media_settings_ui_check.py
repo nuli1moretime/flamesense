@@ -99,7 +99,7 @@ def management_check(api,session,output,checks):
     evaluate("document.querySelector('.rail-item[title=\"AI 助手\"]').click()")
     wait_for(lambda:evaluate("!!document.querySelector('.chat-panel textarea')"))
     fill('.chat-panel textarea','暂存问题')
-    click('服务与 API Key 设置','.assistant-workspace')
+    click('AI 服务设置','.assistant-workspace')
     wait_for(lambda:evaluate("document.querySelector('#settings-tab-ai')?.getAttribute('aria-selected')==='true'"))
     evaluate("document.querySelector('.modal-head button[title=关闭]').click()")
     assert evaluate("document.querySelector('.chat-panel textarea').value==='暂存问题'")

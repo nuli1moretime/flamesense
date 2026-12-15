@@ -22,7 +22,7 @@ def main():
     sys.path[:0] = [str(root / "vendor/python"), str(root / "backend")]
     import cv2
     import numpy as np
-    from app.video_runtime import open_capture
+    from app.runtime.video_runtime import open_capture
     from app.vision.config import AnalysisConfig
     from app.vision.local_segmenter import LocalModelSegmenter
     from app.vision.local_models import PIPELINES

@@ -1,5 +1,5 @@
 # 文件职责：集中定义运行路径、版本、媒体格式与环境变量约定，供启动和应用模块共用。
-"""Runtime configuration for the FlameSense local backend."""
+"""FlameSense 本地后端运行配置：路径、版本、端口、令牌与媒体格式。"""
 
 from __future__ import annotations
 

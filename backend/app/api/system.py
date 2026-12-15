@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..config import (
     APP_NAME,
@@ -31,6 +31,7 @@ from ..config import (
     VIDEO_EXTENSIONS,
 )
 from ..errors import AppError, bad_request
+from ..runtime.performance import preferences_status, save_preferences
 from ..models import (
     HealthResponse,
     PickFilesRequest,
@@ -47,6 +48,22 @@ router = APIRouter(tags=["system"])
 
 class SegmentationPreference(BaseModel):
     algorithm: Literal["opencv", "sam3", "yolov8s_tinysam", "firesegunet", "segformer_b0_flame"]
+
+
+class PerformancePreference(BaseModel):
+    cpu_limit_percent: int | None = Field(ge=1, le=100, strict=True)
+    sam3_double_buffer: bool = Field(strict=True)
+
+
+@router.get("/system/performance")
+def performance_settings():
+    return preferences_status()
+
+
+@router.put("/system/performance")
+def update_performance_settings(payload: PerformancePreference):
+    save_preferences(payload.cpu_limit_percent, payload.sam3_double_buffer)
+    return preferences_status()
 
 
 @router.get("/system/segmentation")

@@ -23,6 +23,7 @@ from ..models import (
 )
 from ..project_store import ProjectContext, ProjectStore
 from ..state import store
+from ..tasks import manager as task_manager
 from .deps import current_project
 
 log = logging.getLogger(__name__)
@@ -41,28 +42,28 @@ class RestoreRequest(BaseModel):
 @router.post('/archive')
 def archive_project(payload:ArchiveRequest,ctx:ProjectContext=Depends(current_project)):
     from ..project_archive import archive_project
-    from ..analysis import _worker_slot
+    from ..runtime.worker_slot import worker_slot
     from ..errors import conflict
     _assert_tasks_stopped()
-    if not _worker_slot.acquire(blocking=False):raise conflict('请先等待当前预览或分析结束')
+    if not worker_slot.acquire(blocking=False):raise conflict('请先等待当前预览或分析结束')
     try:return archive_project(ctx,payload.destination,payload.include_videos)
-    finally:_worker_slot.release()
+    finally:worker_slot.release()
 
 
 @router.post('/restore')
 def restore_project(payload:RestoreRequest):
     from ..project_archive import restore_project
-    from ..analysis import _worker_slot
+    from ..runtime.worker_slot import worker_slot
     from ..errors import conflict
     _assert_tasks_stopped()
     _validate_target_dir(payload.target)
-    if not _worker_slot.acquire(blocking=False):raise conflict('请先等待当前预览或分析结束')
+    if not worker_slot.acquire(blocking=False):raise conflict('请先等待当前预览或分析结束')
     try:
         try:root=restore_project(payload.archive,payload.target)
         except (ValueError,KeyError,OSError,zipfile.BadZipFile,sqlite3.Error) as exc:raise bad_request(str(exc),'invalid_project_archive') from exc
-        store.open(root)
+        task_manager(store.open(root)).activate()
         return store.summary()
-    finally:_worker_slot.release()
+    finally:worker_slot.release()
 
 
 def _validate_target_dir(raw: str) -> Path:
@@ -85,8 +86,7 @@ def _validate_target_dir(raw: str) -> Path:
 def _assert_tasks_stopped():
     ctx = store.maybe_current()
     if ctx:
-        from ..tasks import manager
-        manager(ctx).synchronize()
+        task_manager(ctx).synchronize()
         if ctx.db.scalar("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running','pausing','cancelling','blocked')"):
             from ..errors import conflict
             raise conflict("仍有后台任务，请先在任务中心取消并等待停止，再关闭或切换项目")
@@ -104,6 +104,7 @@ def create_project(payload: CreateProjectRequest) -> ProjectSummary:
     _assert_tasks_stopped()
     target = _validate_target_dir(payload.path)
     ctx = store.create(str(target), payload.name, payload.description)
+    task_manager(ctx)
     return store.summary(ctx)
 
 
@@ -111,6 +112,7 @@ def create_project(payload: CreateProjectRequest) -> ProjectSummary:
 def open_project(payload: OpenProjectRequest) -> ProjectSummary:
     _assert_tasks_stopped()
     ctx = store.open(payload.path)
+    task_manager(ctx).activate()
     return store.summary(ctx)
 
 

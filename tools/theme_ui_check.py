@@ -52,7 +52,7 @@ def theme_check(api, session, output, checks):
     checks.append('late chat preview is hidden after context changes and preserves the question')
     session.screenshot(Path(output)/'workflow-assistant.png')
     assert evaluate("document.querySelector('.tasks-active .stage').getBoundingClientRect().height>600")
-    evaluate("[...document.querySelectorAll('.assistant-workspace button')].find(n=>n.textContent==='服务与 API Key 设置').click()")
+    evaluate("[...document.querySelectorAll('.assistant-workspace button')].find(n=>n.textContent==='AI 服务设置').click()")
     wait_for(lambda:evaluate("!!document.querySelector('.ai-settings input[aria-label=服务地址]')"))
     assert evaluate("!document.querySelector('.system-settings .cloud-candidate-list')")
     session.screenshot(Path(output)/'workflow-settings.png')

@@ -1,5 +1,5 @@
 # 文件职责：组织当前项目存储与代理管理器，提供应用关闭时的资源清理入口。
-"""Process-wide singletons."""
+"""进程级单例。集中管理当前项目存储和各项目的代理转码管理器。"""
 
 from __future__ import annotations
 

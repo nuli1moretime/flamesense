@@ -1,5 +1,5 @@
 # 文件职责：创建、打开、校验和切换当前项目，维护项目清单与最近记录。
-"""Project lifecycle: create, open, close, recent list, integrity checks."""
+"""项目生命周期：创建、打开、关闭、最近项目和完整性校验。"""
 
 from __future__ import annotations
 
@@ -225,6 +225,7 @@ class ProjectStore:
     # 调用者已完成目录与数据库校验。
     def _activate(self, root: Path, manifest: dict[str, Any], db: Database) -> ProjectContext:
         with self._lock:
+            # 同一进程只服务一个当前项目；切换时先摘除旧项目日志，避免后续日志写入错误目录。
             if self._current is not None:
                 self._current.detach_file_logging()
             ctx = ProjectContext(root, manifest, db)
@@ -236,7 +237,7 @@ class ProjectStore:
                 manifest["name"] = row["name"]
                 manifest["description"] = row["description"]
                 if row.get("root_path") != str(root):
-                    # The folder was moved/copied; keep the stored location honest.
+                    # 项目目录可被移动或复制；打开后将数据库记录修正为当前实际路径。
                     db.execute(
                         "UPDATE project SET root_path = ?, updated_at = ? WHERE id = ?",
                         (str(root), now_iso(), row["id"]),
@@ -250,6 +251,7 @@ class ProjectStore:
     def close(self) -> None:
         with self._lock:
             if self._current is not None:
+                # 关闭只解除后端当前项目和日志绑定，不删除磁盘上的项目数据。
                 self._current.detach_file_logging()
                 self._current = None
                 log.info("project closed")

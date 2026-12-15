@@ -8,8 +8,53 @@ import numpy as np
 import pytest
 from app.vision.events import _bright_regions,MIN_DROPLET_AREA_PX
 from app.vision.config import AnalysisConfig
-from app.analysis import AnalysisManager
+from app.analysis.sampling import prepare_frames
 from app.task_models import ProcessingOptions
+from app.runtime import performance
+
+
+def test_automatic_cpu_budget_reacts_to_sustained_load_and_restores(monkeypatch):
+    limits = []
+    # Two saturated intervals, six cool intervals, then another high-load burst.
+    times = iter([(0, 0), (1, 100), (2, 200), (52, 300), (102, 400), (152, 500),
+                  (202, 600), (252, 700), (302, 800), (303, 900), (304, 1000)])
+    monkeypatch.setattr(performance, "_automatic_cpu", True)
+    monkeypatch.setattr(performance, "_analysis_job", (None, None))
+    monkeypatch.setattr(performance, "_cpu_times", lambda: next(times))
+    monkeypatch.setattr(performance, "monotonic", iter(i / 2 for i in range(11)).__next__)
+    monkeypatch.setattr(performance, "_set_limit", lambda kernel, job, cap: limits.append(cap))
+    budget = performance.AnalysisCpuBudget()
+    for _ in range(11):
+        budget.update()
+    budget.restore()
+    assert limits == [90, 95, 85, 100]
+    assert budget.changes == [90, 95, 85]
+
+
+def test_performance_preferences_save_without_project(client, tmp_path, monkeypatch):
+    path = tmp_path / "performance.json"
+    monkeypatch.setattr(performance, "_preferences_path", lambda: path)
+    monkeypatch.delenv("FLAMESENSE_CPU_LIMIT_PERCENT", raising=False)
+    monkeypatch.delenv("FLAMESENSE_SAM3_DOUBLE_BUFFER", raising=False)
+    endpoint = "/api/system/performance"
+    defaults = client.get(endpoint).json()
+    assert defaults["cpu_limit_percent"] is None
+    assert defaults["sam3_double_buffer"] is True
+
+    manual = {"cpu_limit_percent": 75, "sam3_double_buffer": False}
+    status = client.put(endpoint, json=manual).raise_for_status().json()
+    assert status["cpu_limit_percent"] == 75
+    assert status["cpu_restart_required"] == status["cpu_supported"]
+    assert performance.read_preferences() == manual
+    assert performance.sam3_double_buffer_enabled() is False
+    assert client.put(endpoint, json={**manual, "cpu_limit_percent": 101}).status_code == 422
+
+    monkeypatch.setenv("FLAMESENSE_SAM3_DOUBLE_BUFFER", "1")
+    overridden = client.get(endpoint).json()
+    assert overridden["gpu_override"] is True
+    assert overridden["effective_sam3_double_buffer"] is True
+    assert overridden["sam3_double_buffer"] is False
+    assert client.put(endpoint, json={**manual, "cpu_limit_percent": None}).raise_for_status().json()["cpu_limit_percent"] is None
 
 
 def reference(frame,c,down):
@@ -49,10 +94,14 @@ def test_bounded_components_match_full_size_reference(gravity):
 
 def test_prefetch_does_not_overwrite_sample_pixels(synthetic_video, monkeypatch):
     # 此处验证缓冲所有权；系统余量和解码降档由 test_video_runtime 单独覆盖。
-    monkeypatch.setattr('app.analysis.choose_decode_threads', lambda *_: 2)
+    monkeypatch.setattr('app.analysis.sampling.choose_decode_threads', lambda *_: 2)
     c=AnalysisConfig(width=320,height=240,axis_start={'x':160,'y':220},axis_end={'x':160,'y':20},zero_point={'x':160,'y':220},roi={'x':0,'y':0,'width':320,'height':240})
     row={'file_path':str(synthetic_video),'fps':15,'frame_count':45}
-    iterator=AnalysisManager._prepare_frames(SimpleNamespace(cancel_event=threading.Event()),row,c,ProcessingOptions(),range(45),{'next_index':0,'previous':None,'dense_until':-1},SimpleNamespace(check=lambda:False),threading.Event(),nearest_frame=True,observe_droplets=True)
+    iterator = prepare_frames(
+        row, c, ProcessingOptions(), range(45), {"next_index": 0, "previous": None, "dense_until": -1},
+        SimpleNamespace(check=lambda: False), threading.Event(), cancel_event=threading.Event(),
+        nearest_frame=True, observe_droplets=True,
+    )
     saved=[];copies=[]
     # 与实际分析一致，由同一个后台线程创建、读取和释放解码器；主线程持有采样图像。
     with ThreadPoolExecutor(max_workers=1) as reader:

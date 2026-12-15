@@ -4,7 +4,11 @@
 from fastapi import APIRouter, Depends, Query, Response
 import cv2
 
-from ..analysis import analysis_manager, config_payload, frame_at_time, preview, save_config, save_sam3_prompt, suggest
+from ..analysis import analysis_manager
+from ..analysis.config import config_payload, save_config, save_sam3_prompt
+from ..analysis.preview import preview, suggest
+from ..tasks import manager as task_manager
+from ..video.frame_reader import frame_at_time
 from ..media import MediaService, ProbeError
 from ..project_store import ProjectContext
 from ..vision.config import AnalysisConfig, PreviewRequest, ReviewRequest, Sam3PromptSettings
@@ -69,7 +73,7 @@ def start(media_id: str, config: AnalysisConfig, ctx: ProjectContext = Depends(c
 
 @router.delete("/media/{media_id}/analysis/runs/{run_id}")
 def delete_run(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_project)):
-    return analysis_manager(ctx).delete(media_id, run_id)
+    return task_manager(ctx).delete_analysis(media_id, run_id)
 
 
 @router.post("/media/{media_id}/analysis/runs/{run_id}/cancel")
@@ -85,8 +89,7 @@ def pause(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_proj
 @router.post("/media/{media_id}/analysis/runs/{run_id}/resume", status_code=202)
 def resume(media_id: str, run_id: str, ctx: ProjectContext = Depends(current_project)):
     # Resume through the durable task queue so task/run state stays in sync.
-    from ..tasks import manager
-    return manager(ctx).resume_analysis(media_id, run_id)
+    return task_manager(ctx).resume_analysis(media_id, run_id)
 
 
 @router.get("/media/{media_id}/analysis/runs/{run_id}/frames")

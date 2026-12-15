@@ -1,10 +1,11 @@
 # 文件职责：提供任务列表、批量预检、入队、重试和云端设置与草稿接口。
+"""任务中心 API：持久化任务、批处理预检、取消/重试和云端草稿。"""
 from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 from ..project_store import ProjectContext
 from ..tasks import manager
-from ..task_models import BatchRequest, CloudConfigRequest, CloudPreviewRequest, CloudSubmitRequest
+from ..tasks.models import BatchRequest, CloudConfigRequest, CloudPreviewRequest, CloudSubmitRequest
 from .. import cloud
 from .deps import current_project
 from ..errors import conflict

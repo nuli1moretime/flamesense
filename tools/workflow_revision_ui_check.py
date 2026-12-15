@@ -56,10 +56,19 @@ def revision_check(api, session, output, checks):
     evaluate("document.querySelector('.rail-item[title=分析]').click()")
     wait_for(lambda:evaluate("!!document.querySelector('.analysis-panel')"))
     evaluate("[...document.querySelectorAll('.dock-tab')].find(n=>n.textContent.includes('测量曲线')).click()")
-    wait_for(lambda:evaluate("document.querySelectorAll('[aria-label=曲线分析记录] option').length>2"))
-    assert evaluate("document.querySelector('.curve-calibration').textContent.includes('本次')")
+    wait_for(lambda:evaluate("document.querySelectorAll('[aria-label=曲线分析记录] option').length>2 && !!document.querySelector('.curve-plot svg')"))
+    run_id=evaluate("document.querySelector('[aria-label=曲线分析记录]').value")
+    runs=api.get(f"/api/media/{media['id']}/analysis/runs").json()
+    calibration=next(run for run in runs if run['id']==run_id)['config']['calibration']
+    calibration_text=evaluate("document.querySelector('.curve-calibration')?.textContent ?? null")
+    if calibration:
+        assert calibration_text.startswith(f"{calibration['pixel_length']:.2f} px = ")
+        assert calibration_text.endswith(f" {calibration['unit']}")
+    else:
+        assert calibration_text is None
+        assert evaluate("document.querySelector('.curve-toolbar [title=缺测处断开]').textContent==='px'")
     evaluate("(() => {const svg=document.querySelector('.curve-plot svg'),r=svg.getBoundingClientRect();svg.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()")
-    wait_for(lambda:evaluate("document.querySelector('.curve-readout')?.textContent.includes('前锋')"))
+    wait_for(lambda:evaluate("document.querySelector('.curve-readout')?.textContent.includes('帧 ')"))
     session.screenshot(Path(output)/'revision-curves.png')
     evaluate("document.querySelector('.rail-item[title=概览]').click()")
     wait_for(lambda:evaluate("!!document.querySelector('.project-next-list button')"))
@@ -76,7 +85,7 @@ def revision_check(api, session, output, checks):
     # headless downloads hub can suspend the renderer; OS dialogs are manual QA.
     evaluate("window.__exportArtifact=null;HTMLAnchorElement.prototype.click=function(){window.__exportArtifact={name:this.download,url:this.href};}")
     evaluate("document.querySelector('.export-submit').click()")
-    wait_for(lambda:evaluate("document.querySelector('.export-result')?.textContent.includes('已生成')"))
+    wait_for(lambda:evaluate("document.querySelector('.export-result')?.textContent.includes('份 Excel 下载')"))
     artifact=evaluate("window.__exportArtifact")
     encoded=evaluate("fetch(window.__exportArtifact.url).then(r=>r.arrayBuffer()).then(b=>btoa(String.fromCharCode(...new Uint8Array(b))))")
     (downloads/artifact['name']).write_bytes(base64.b64decode(encoded))

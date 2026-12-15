@@ -1,6 +1,6 @@
 # FlameSense 架构快速导读
 
-按 2026-12-08 的源码更新。先读第1—4部分建立整体认识，再沿第9部分追踪一次分析。本文用于代码阅读，不改变软件行为。
+按 2026-12-15 工作台与分析架构重构后的源码更新。先读第 1–4 部分建立整体认识，再沿第 9 部分追踪一次分析。
 
 ## 1. 整个软件如何组成
 
@@ -37,7 +37,7 @@ flowchart TD
 | `frontend/src/main.tsx` | React入口，并按顺序加载CSS |
 | `electron/main.cjs`、`preload.cjs` | 桌面主进程与安全桥接；前端只能调用桥接公开的方法 |
 | `frontend/src/App.tsx` | 项目、素材、实验组等共享数据；打开/关闭项目及刷新 |
-| `frontend/src/components/Workspace.tsx` | 工作区总装配，导航、视频标签、播放头，以及跨组件操作 |
+| `frontend/src/components/workspace/` | 工作台入口、布局、主区域、检查器、弹窗，以及协调它们的 Hook |
 | `frontend/src/components/` | 各个页面和界面部件 |
 | `frontend/src/hooks/` | 分析/事件数据加载与轮询，以及画面、时间和布局交互 |
 | `frontend/src/api.ts` | 项目、素材和系统请求；其他三个`*Api.ts`分别处理分析、事件、任务 |
@@ -47,12 +47,12 @@ flowchart TD
 | `backend/app/models.py` | 项目和素材等请求/响应定义；其他领域也有自己的模型文件 |
 | `backend/app/project_store.py` | 创建、打开、关闭项目和项目校验 |
 | `backend/app/media.py` | 素材导入、元数据、分组、移除、缩略图和视频读取相关逻辑 |
-| `backend/app/analysis.py` | 分析运行、预取、测量、保存、性能统计及检查点；还保留旧测量修正兼容接口 |
+| `backend/app/analysis/` | 分析配置、试跑、运行管理、采样执行、检查点、结果查询、测量修订和报告写出 |
 | `backend/app/events.py` | 从已保存观测生成检测批次，管理事件确认/驳回与历史 |
 | `backend/app/vision/` | 图像与测量算法本身 |
-| `backend/app/video_runtime.py` | 解码线程档位、原视频打开与内存保护 |
+| `backend/app/runtime/`、`backend/app/video/` | 前者负责视觉执行锁、性能设置和内存保护，后者负责原视频身份校验与按时间抽取原帧 |
 | `backend/app/resource_paths.py`、`model_deployment.py` | 资源位置、模型与推理环境安装及验证 |
-| `backend/app/tasks.py` | 批量、本地/云端队列、依赖、恢复、取消和重试 |
+| `backend/app/tasks/` | 批量预检、本地与云端队列、运行记录关联、状态同步、恢复和重试 |
 | `backend/app/db.py` | SQLite表结构、迁移及数据库连接 |
 | `backend/app/cloud.py`、`credentials.py` | 可选AI请求、预算和安全凭据 |
 | `backend/app/api/exports.py` | XLSX / CSV导出 |
@@ -69,7 +69,8 @@ flowchart TD
 main.tsx
   App.tsx：项目与素材共享数据
     Welcome：未打开项目
-    Workspace：已打开项目
+    workspace/Workspace.tsx：已打开项目
+      WorkspaceLayout / WorkspaceStage / WorkspaceInspector / WorkspaceDialogs
       Chrome：标题、导航、标签和状态栏
       MediaSidebar：素材树、多选、实验组
       OverviewPane / Player / TaskCenter / ExportPanel / AssistantWorkspace
@@ -78,9 +79,9 @@ main.tsx
       各类弹窗：设置、导入、分组、移除等
 ```
 
-`Workspace`的`area`表示当前工作模式，`activeTab`表示当前视频/概览标签。这两个状态用途不同。
+`useWorkspaceNavigation` 持有当前工作模式，`useMediaSession` 持有视频标签和历史结果目标，`usePlaybackController` 持有播放头。从任务记录打开历史结果时，工作流把对应分析和检测批次 ID 交给读取 Hook。
 
-`useAnalysis`和`useEvents`负责相应数据的加载、轮询及操作状态；组件负责显示和用户交互。界面通过回调向上通知，调用接口后刷新共享数据，React据此重新显示。
+`useAnalysis` 和 `useEvents` 负责数据加载、轮询及写入状态。`useAnalysisWorkflow` 协调播放位置、标注和试跑，`useReviewWorkflow` 协调事件、播放位置和复核片段。刷新模型资源时，分析 Hook 只更新模型状态并清理旧试跑预览，未保存的几何草稿继续可编辑。
 
 CSS的完整加载顺序以`main.tsx`为准。它包括基础、工作区、播放器、曲线、管理、欢迎页、分析和资源设置等样式，后加载且同等优先级的规则会覆盖先加载的规则。`analysis-workspace.css`与`resource-settings.css`位于当前加载列表末尾。若修改样式没生效，检查开发者工具中的最终规则，不能仅凭CSS文件名判断优先级。
 
@@ -90,16 +91,17 @@ CSS的完整加载顺序以`main.tsx`为准。它包括基础、工作区、播�
 
 ```text
 MediaSidebar.tsx：勾选并点击“批量移除”
-  → Workspace.tsx：打开确认框，保存本次选择
+  → useMediaActions：校验选中的素材
+  → useWorkspaceDialogs：保存选中的素材并打开确认框
   → BatchRemovalDialog.tsx：用户确认
-  → Workspace.removeBatch()
+  → useMediaActions.removeBatch()
   → api.ts：removeMediaBatch()
   → POST /api/media/batch-remove
   → api/library.py：remove_media_batch()
   → media.py：MediaService.delete_many()
   → 校验整批素材、任务状态，事务删除数据库记录
   → 返回 removed / warnings
-  → Workspace更新标签并调用onRefresh
+  → useMediaSession 关闭对应标签，useMediaActions 调用 onRefresh
   → App刷新素材树和项目数据
   → React重新显示
 ```
@@ -165,13 +167,13 @@ React状态不是全部实验数据；关闭或刷新界面后，持久化结果
 | 修改目标 | 优先阅读 |
 |---|---|
 | 按钮大小、配色、间距 | 对应组件及`management.css`等最终生效样式 |
-| 素材树、多选操作 | `MediaSidebar.tsx`、`Workspace.tsx` |
+| 素材树、多选操作 | `MediaSidebar.tsx`、`workspace/hooks/useMediaActions.ts` |
 | 导入、分组、移除 | 对应弹窗、`api.ts`、`api/library.py`、`media.py` |
 | 设置与AI参数 | `SystemSettings.tsx`、`AISettings.tsx`、`api/tasks.py`、`cloud.py` |
 | 视频缩放、旋转、坐标 | `Player.tsx`、`useImageViewport.ts`、`viewGeometry.ts`、`AnalysisOverlay.tsx` |
 | 曲线、时间轴 | `BottomDock.tsx`、`MeasurementCurves.tsx`、`chartGeometry.ts`、`EventTrack.tsx` |
 | 火焰分割与模型切换 | `vision/segmenter.py`、`sam3.py`、`local_segmenter.py`及两个worker |
-| 几何测量、单位和速率 | `vision/baseline.py`、`vision/geometry.py`、`analysis.py` |
+| 几何测量、单位和速率 | `vision/baseline.py`、`vision/geometry.py`、`analysis/execution.py` |
 | 候选事件规则 | `vision/events.py`；流程/复核在`events.py` |
 | 导出 | `ExportPanel.tsx`、`api/exports.py` |
 
@@ -202,10 +204,11 @@ AnalysisPanel.tsx：onClick调用a.start()
   → api.ts：request()发送带本地令牌的HTTP请求
   → POST /api/media/{media_id}/analysis/runs
   → backend/app/api/analysis.py：start()保存配置并转交
-  → backend/app/analysis.py：AnalysisManager.start()
-  → 后台线程：AnalysisManager._run()
-  → BaselineAnalyzer.process()调用已选择的分割器
-  → 分割掩膜 → 几何测量 → 派生速率 → 数据库存储
+  → analysis/manager.py：AnalysisManager.start()
+  → 后台线程：AnalysisManager._run() → analysis/execution.py 的 execute()
+  → analysis/sampling.py 的 prepare_frames() 顺序准备采样
+  → BaselineAnalyzer 使用已选择的分割器
+  → 分割掩膜 → 几何测量 → 派生速率 → checkpoint.commit_checkpoint()
   → 前端轮询运行状态并按时间窗口读取结果
   → 曲线与画面标注刷新
 ```
@@ -216,14 +219,14 @@ AnalysisPanel.tsx：onClick调用a.start()
 
 `AnalysisManager.start()`做参数和资源检查，冻结本次配置、源视频身份及算法版本，创建独立`run_id`，再启动线程。HTTP返回202表示已接受任务，不代表分析结束。
 
-`_run()`是最值得认真读的计算主线。建议分四段看：
+`analysis/execution.py` 的 `execute()` 是计算主线。
 
 1. 加载模型与恢复检查点，确定原视频起止帧。
-2. `_prepare_frames()`由一个后台读取线程顺序解码；主线程对采样帧执行分割与测量。`ThreadPoolExecutor(max_workers=1)`控制的是读取线程，不代表只有一个GPU计算单元。
+2. `prepare_frames()` 在一个后台读取线程中顺序解码。分析线程对采样帧执行分割与测量。
 3. `BaselineAnalyzer.process()`调用`segmenter.segment()`取得掩膜，再调用`geometry.py`的`flame_metrics()`和单位换算；`derive_rates()`依据前后观测求速率。
-4. `_flush()`把采样、亮斑观测和检查点一起提交，结束时生成CSV及`performance.json`，更新运行状态并释放资源。
+4. `commit_checkpoint()` 在同一事务提交采样、亮斑观测和检查点。`reporting.py` 写出 CSV 与性能报告，管理器提交最终状态并释放执行锁。
 
-比如50 fps、0.25秒采样：10秒区间约40帧做模型分割，但亮斑观察仍检查500个原始帧。读取与分割有重叠，不能把它们的计时直接相加。详细计时定义见`ANALYSIS_PERFORMANCE.md`。
+以 50 fps 和 0.25 秒采样为例，10 秒区间约有 40 帧做模型分割。开启可选的逐帧亮斑观察时，还会检查 500 个原始帧。读取与分割有重叠，各阶段计时的含义见 `ANALYSIS_PERFORMANCE.md`。
 
 `BaselineAnalyzer`是历史类名；现在它接收可替换的分割器，名字里的Baseline不表示每次都在用OpenCV分割。它内部也仍保留表面变化/热解候选兼容计算，当前需求暂不重点使用这部分。
 
@@ -284,7 +287,7 @@ analysis_runs → analysis_checkpoints
 tasks：关联以上运行，管理排队、依赖、取消和恢复
 ```
 
-这是业务关系示意，不是所有表的物理外键定义。`tasks.py`负责调度，`analysis.py`负责真正执行分析，不能把“任务记录”和“测量结果”看成同一份数据。
+上图描述业务关系。`tasks/scheduler.py` 调度任务，`analysis/execution.py` 执行测量。项目打开时恢复已排队的本地任务。任务列表接口只读取记录和实时进度快照。
 
 项目数据、用户设置、模型资源和程序文件分开保存。模型环境/权重不在项目数据库里；API密钥通过`credentials.py`访问Windows凭据存储。具体默认目录和旧版兼容位置见`RESOURCE_DEPLOYMENT.md`。
 
@@ -294,13 +297,13 @@ tasks：关联以上运行，管理排队、依赖、取消和恢复
 |---|---|---|
 | 第一遍：整体 | `main.tsx`、`App.tsx`、`Workspace.tsx` | 欢迎页/工作区怎样切换？当前素材和播放头由谁持有？ |
 | 第二遍：请求 | `analysisApi.ts`、`api.ts`、`api/analysis.py` | 点击按钮发了什么请求？Python哪里接收？ |
-| 第三遍：执行 | `AnalysisManager.start/_run`、`BaselineAnalyzer.process` | 后台任务怎样从视频得到测量？ |
+| 第三遍：执行 | `analysis/manager.py`、`analysis/execution.py`、`BaselineAnalyzer.process` | 后台任务怎样从视频得到测量？ |
 | 第四遍：算法 | `Segmentation`、模型适配器、`geometry.py`、`vision/events.py` | 分割和测量的边界在哪里？事件依赖什么数据？ |
-| 第五遍：持久化 | `db.py`、`project_store.py`、`_flush` | 关闭软件后哪些内容还在？怎样避免覆盖历史？ |
+| 第五遍：持久化 | `db.py`、`project_store.py`、`analysis/checkpoint.py` | 关闭软件后哪些内容还在？怎样避免覆盖历史？ |
 | 第六遍：部署 | `electron/main.cjs`、`model_deployment.py`、打包脚本 | 新电脑如何获得程序和模型？窗口退出如何释放后台？ |
 
 第一遍不用理解每条CSS、每个异常分支或模型内部每一层网络。对一个函数先写下“输入、输出、调用者、持久化影响”四项，再读实现。
 
 可以先做只读练习：找到`AnalysisPanel`的`a.start()`，沿第9部分定位到Python的`start()`；在开发者工具Network里观察一次请求与状态轮询，使用小型合成测试视频，不运行删除练习。第二个练习是找到`geometry.py`里面积和速率的计算；第三个练习是沿`eventApi.start()`找到事件规则。
 
-大文件先用函数列表或Ctrl+F导航。`Workspace.tsx`与`analysis.py`承担的职责较多，不必从第一行开始逐句背诵。当前源码还保留阶段性命名与兼容路径，文档中的历史阶段说明不能替代真实调用链。
+用函数列表或 Ctrl+F 找到你关心的入口。工作台与分析目录中各模块的职责可以沿第 4 和第 9 部分的调用链定位。

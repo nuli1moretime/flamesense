@@ -168,7 +168,7 @@ class ProxyManager:
             )
             from .tasks import manager, record
             manager(self.ctx)
-            from .analysis import source_identity
+            from .video.source import source_identity
             job.task_id = task_id or record(self.ctx, "proxy", {"media_id": media_id, "source": source_identity(row)}, status="running")
             self.jobs[media_id] = job
             job.thread = threading.Thread(
@@ -180,7 +180,7 @@ class ProxyManager:
     # 分段转码并复用已完成片段。
     # 任务退出时回收子进程，完整代理在合并完成后供播放器使用。
     def _run(self, job: ProxyJob, source: Path, row: dict[str, Any]) -> None:
-        from .analysis import source_identity, source_matches
+        from .video.source import source_identity, source_matches
         from .project_store import _atomic_write
         output = self.proxy_path(job.media_id)
         partial = output.with_suffix(".part.mp4")

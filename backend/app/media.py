@@ -1,5 +1,5 @@
 # 文件职责：登记源视频、更新归属、重新关联及移除项目素材，并提供元数据和媒体读取。
-"""Video probing, import, thumbnails and byte-range streaming."""
+"""视频探测、导入、缩略图、素材归属和字节范围流式播放。"""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from .db import now_iso
 from .errors import AppError, bad_request, conflict, not_found
 from .models import ImportItemResult, ImportResponse, MediaOut
 from .project_store import ProjectContext
-from .video_runtime import open_capture
+from .runtime.video_runtime import open_capture
 
 log = logging.getLogger(__name__)
 

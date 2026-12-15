@@ -97,6 +97,7 @@ def test_cpu_memory_guard_reserves_system_memory(monkeypatch):
     def snapshot(pointer):
         pointer._obj.total = 16 * gib
         pointer._obj.available = available
+        pointer._obj.available_page = available
         return 1
     monkeypatch.setattr(runtime.sys, "platform", "win32")
     monkeypatch.setattr(runtime.ctypes, "windll", SimpleNamespace(

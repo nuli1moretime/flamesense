@@ -2,11 +2,12 @@
 
 ## 职责与阅读入口
 
-- `App.tsx`：项目和素材共享数据。
-- `Workspace.tsx`：工作模式、播放头、跨面板选择与操作协调。
-- `WorkspaceDialogs.tsx`：导入结果、重新关联的展示和表单。服务端写入仍通过回调交给工作区。
-- `useAnalysis.ts`、`useEvents.ts`：领域操作、历史记录、轮询与人工修改。
-- `useLatestList.ts`：可取消列表读取、刷新保留、身份隔离、加载和错误状态及重试。
+- `App.tsx` 管理项目和素材共享数据。
+- `components/workspace/Workspace.tsx` 装配布局、主工作区、检查器与弹窗。
+- `useMediaSession` 持有活动视频、标签和历史目标，`useWorkspaceNavigation` 持有工作模式，`usePlaybackController` 持有播放头。
+- `useWorkspaceDialogs` 持有弹窗状态，`WorkspaceDialogs.tsx` 渲染表单，`useMediaActions` 执行素材操作。
+- `useAnalysis.ts` 和 `useEvents.ts` 负责领域操作、历史记录、轮询与人工修改。工作台专属的播放和定位联动在相应的工作流 Hook 中。
+- `useLatestList.ts` 负责可取消列表读取、刷新保留、身份隔离、加载和错误状态及重试。
 
 ## 异步规则
 
@@ -27,8 +28,8 @@
 ## 后端阅读路径
 
 - 项目与素材从 `project_store.py`、`media.py` 和 `db.py` 开始。批量操作的事务边界、引用删除和文件清理都在方法旁说明。
-- 测量从 `analysis.py` 的运行与检查点开始，再读 `vision/baseline.py`、`vision/geometry.py` 和 `vision/segmenter.py` 的坐标、单位和缺测规则。
-- 复核从 `events.py` 的证据和版本校验开始。候选规则位于 `vision/events.py`，任务与云端分别由 `tasks.py`、`cloud.py` 调度。
+- 测量从 `analysis/manager.py`、`analysis/execution.py` 和 `analysis/checkpoint.py` 开始，再读 `vision/baseline.py`、`vision/geometry.py` 和 `vision/segmenter.py` 的坐标、单位和缺测规则。
+- 复核从 `events.py` 的证据和版本校验开始。候选规则位于 `vision/events.py`，任务调度与云端请求分别由 `tasks/scheduler.py` 和 `cloud.py` 承担。
 
 ## 注释与界面文案
 
@@ -40,8 +41,6 @@
 数据库结构、导出字段、队列实现和开发阶段应放进注释或开发文档。
 界面保留名称、单位、标定状态、历史结果来源、操作后果、隐私确认、错误和可执行的空状态提示。
 
-## 本次验证
+## 回归检查
 
-类型检查和构建通过。后端 152 项、浏览器全流程 74 项、曲线专项 25 项、项目浏览专项 20 项通过。浏览器验证使用隔离项目，三组包含重叠的基础检查。AI 预览的时序通过模拟延迟响应验证。
-
-后端注释覆盖 74 处函数、方法和类定义，注释前后的 Python 语法树一致。设置、项目表单、分析状态轮询和文件选择仍各自管理领域状态。
+工作台历史跳转和未保存草稿可通过 `tools/workspace_workflow_ui_check.py` 复测。`tools/project_recovery_check.py` 在隔离项目中检查暂停、取消、后端进程退出后的恢复、复核和导出。可使用 `--legacy-db` 传入已有项目的数据库，脚本会在临时目录创建 SQLite 副本后打开。

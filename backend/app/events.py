@@ -1,5 +1,5 @@
 # 文件职责：协调检测批次、候选证据与人工复核记录。检测规则本身位于 vision/events.py。
-"""Local event passes and transactional, append-only human review history."""
+"""本地事件检测批次、候选证据和追加式人工复核历史。"""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,12 @@ from typing import Literal
 import cv2
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .analysis import _worker_slot, analysis_manager, dumps, read_frame, source_matches
+from .analysis import analysis_manager
+from .json_utils import dumps
+from .runtime.worker_slot import worker_slot
+from .tasks.records import finish_linked_run, link_running, record
+from .video.frame_reader import read_frame
+from .video.source import source_matches
 from .db import now_iso
 from .errors import AppError, bad_request, conflict, not_found
 from .media import MediaService, ProbeError
@@ -20,7 +25,7 @@ from .project_store import ProjectContext
 from .vision.config import AnalysisConfig
 from .vision.events import (BrightBlob, ContourDropletObserver, DROPLET_OBSERVATION_VERSION, DropletTracker,
                             EventRules, EventType, IMPORTANT, detect_events, droplet_events, exclude_inside_main_flame)
-from .video_runtime import MemoryGuard
+from .runtime.video_runtime import MemoryGuard
 
 log = logging.getLogger(__name__)
 _lock = threading.RLock()
@@ -108,7 +113,8 @@ class EventManager:
         return rows
 
     # 校验分析记录和源视频身份，冻结检测规则，创建独立检测批次。
-    def start(self, media_id: str, run_id: str, rules: EventRules, parent_task_id: str | None = None, task_id: str | None = None):
+    def start(self, media_id: str, run_id: str, rules: EventRules, parent_task_id: str | None = None,
+              task_id: str | None = None, *, retry=False):
         run = analysis_manager(self.ctx)._row(media_id, run_id)
         if run["status"] != "completed":
             raise conflict("请先完成阶段三分析", "analysis_not_completed")
@@ -122,26 +128,34 @@ class EventManager:
             "droplet_data_available": (frozen.get("droplet_observation_version") == DROPLET_OBSERVATION_VERSION
                                        or frozen.get("algorithm", {}).get("mode") == "sam3_flame"),
         }
-        if not _worker_slot.acquire(blocking=False):
+        if not worker_slot.acquire(blocking=False):
             raise conflict("本地视觉分析或事件检测正在运行", "analysis_busy")
         pass_id = str(uuid.uuid4())
         try:
             with self.lock:
-                self.ctx.db.execute("INSERT INTO event_passes(id,analysis_run_id,media_id,config_json,status,created_at) VALUES(?,?,?,?,'running',?)",
-                                    (pass_id, run_id, media_id, dumps(pass_config), now_iso()))
-                from .tasks import record
-                if task_id is None:
-                    record(self.ctx, "events", {"media_id": media_id, "analysis_run_id": run_id, "rules": rules.model_dump()}, status="running", run_id=pass_id, parent=parent_task_id)
+                with self.ctx.db.connect() as conn:
+                    conn.execute("INSERT INTO event_passes(id,analysis_run_id,media_id,config_json,status,created_at) VALUES(?,?,?,?,'running',?)",
+                                 (pass_id, run_id, media_id, dumps(pass_config), now_iso()))
+                    if task_id is None:
+                        record(self.ctx, "events", {"media_id": media_id, "analysis_run_id": run_id,
+                               "rules": rules.model_dump()}, status="running", run_id=pass_id,
+                               parent=parent_task_id, connection=conn)
+                    else:
+                        link_running(conn, task_id, pass_id, retry=retry)
                 self.cancel = threading.Event()
                 self.active_media, self.active_pass = media_id, pass_id
                 self.thread = threading.Thread(target=self._detect, args=(pass_id, run_id, media, frozen, rules), daemon=True, name=f"events-{pass_id[:8]}")
                 self.thread.start()
         except Exception:
             try:
-                self.ctx.db.execute("UPDATE event_passes SET status='failed',error_message=?,finished_at=? WHERE id=?", ("事件检测未能启动，请重试", now_iso(), pass_id))
+                with self.ctx.db.connect() as conn:
+                    stamp = now_iso()
+                    error = "事件检测未能启动，请重试"
+                    conn.execute("UPDATE event_passes SET status='failed',error_message=?,finished_at=? WHERE id=?", (error, stamp, pass_id))
+                    finish_linked_run(conn, "events", pass_id, "failed", error, stamp)
             finally:
                 self.active_media = self.active_pass = None
-                _worker_slot.release()
+                worker_slot.release()
             raise
         return next(row for row in self.passes(media_id, run_id) if row["id"] == pass_id)
 
@@ -151,7 +165,10 @@ class EventManager:
         with self.lock:
             if self.active_pass == pass_id and self.thread and self.thread.is_alive():
                 self.cancel.set()
-                self.ctx.db.execute("UPDATE event_passes SET status='cancelling' WHERE id=? AND status='running'", (pass_id,))
+                with self.ctx.db.connect() as conn:
+                    changed = conn.execute("UPDATE event_passes SET status='cancelling' WHERE id=? AND status='running'", (pass_id,))
+                    if changed.rowcount:
+                        finish_linked_run(conn, "events", pass_id, "cancelling", None, None)
         return {"ok": True}
 
     # 从分析阶段保存的观测生成候选。证据只保存帧索引，打开证据时才解码。
@@ -177,6 +194,8 @@ class EventManager:
                     memory.check()
                     sample = json.loads(raw)
                     contours = sample["flame"].pop("contours", [])
+                    sample["flame"].pop("blue_contours", None)
+                    sample["flame"].pop("combined_contours", None)
                     if rules.include_shape_changes and contours:
                         points = [point for contour in contours for point in contour]
                         if points:
@@ -235,11 +254,14 @@ class EventManager:
         finally:
             with self.lock:
                 try:
-                    self.ctx.db.execute("UPDATE event_passes SET status=?,progress=CASE WHEN ?='completed' THEN 1 ELSE progress END,error_message=?,finished_at=? WHERE id=?", (status, status, error, now_iso(), pass_id))
-                    self.ctx.db.execute("UPDATE tasks SET status=?,progress=CASE WHEN ?='completed' THEN 1 ELSE progress END,error_message=?,finished_at=? WHERE task_type='events' AND run_id=?", (status, status, error, now_iso(), pass_id))
+                    stamp = now_iso()
+                    progress = 1 if status == "completed" else None
+                    with self.ctx.db.connect() as conn:
+                        conn.execute("UPDATE event_passes SET status=?,progress=COALESCE(?,progress),error_message=?,finished_at=? WHERE id=?", (status, progress, error, stamp, pass_id))
+                        finish_linked_run(conn, "events", pass_id, status, error, stamp, progress=progress)
                 finally:
                     self.active_media = self.active_pass = None
-                    _worker_slot.release()
+                    worker_slot.release()
 
     def _track_droplets(self, run_id: str, frames: list[dict], geometry: AnalysisConfig,
                         rules: EventRules, fps: float, memory: MemoryGuard):

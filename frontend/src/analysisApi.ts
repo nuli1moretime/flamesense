@@ -7,6 +7,7 @@ const body = (value: unknown, method = "POST") => ({ method, body: JSON.stringif
 
 // 分析 API 区分可编辑配置、已冻结的运行记录以及时间窗口采样。时间参数统一为秒。
 export const analysisApi = {
+  modelStatus: (signal?: AbortSignal) => request<ConfigPayload["model"]>("/vision/status", { signal }),
   config: (id: string, signal?: AbortSignal) => request<ConfigPayload>(`${root(id)}/config`, { signal }),
   save: (id: string, config: AnalysisConfig) => request<ConfigPayload>(`${root(id)}/config`, body(config, "PUT")),
   savePrompt: (id: string, prompt: string) => request<ConfigPayload>(`${root(id)}/config`, body({ sam3_prompt: prompt }, "PATCH")),

@@ -1,5 +1,5 @@
 // 文件职责：在视频上绘制几何、轮廓与编辑手柄，并把指针位置换算回原始像素。
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useRef } from "react";
 import { ImageViewContext } from "./ImageViewContext";
 import type { AnalysisConfig, AnalysisFrame, EditMode, Point } from "../analysisTypes";
 import { clamp } from "../utils";
@@ -13,23 +13,13 @@ interface Props {
 
 // 在播放器上显示测量轮廓和标线手柄。拖动手柄只更新分析配置草稿。
 export function AnalysisOverlay({ config, frame, mode, onChange }: Props) {
-  const view=useContext(ImageViewContext);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const view = useContext(ImageViewContext);
   const drag = useRef<{ start: Point; config: AnalysisConfig; kind: string } | null>(null);
-  const [rect, setRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
-  useEffect(() => {
-    const parent = svgRef.current?.parentElement;
-    if (!parent) return;
-    const measure = () => {
-      const scale = Math.min(parent.clientWidth / config.width, parent.clientHeight / config.height);
-      const width = config.width * scale, height = config.height * scale;
-      setRect({ left: (parent.clientWidth-width)/2, top: (parent.clientHeight-height)/2, width, height });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(parent);
-    return () => observer.disconnect();
-  }, [config.width, config.height]);
+  // 旋转和视口调整时与播放器同次渲染，避免标注层暂时沿用旧尺寸。
+  const scale = Math.min(view.width / config.width, view.height / config.height);
+  const width = config.width * scale;
+  const height = config.height * scale;
+  const rect = { left: (view.width - width) / 2, top: (view.height - height) / 2, width, height };
 
   const position = (event: React.PointerEvent<SVGSVGElement>): Point => {
     // 外接矩形无法反推出旋转和镜像。SVG 屏幕矩阵包含完整的父级变换，
@@ -69,7 +59,7 @@ export function AnalysisOverlay({ config, frame, mode, onChange }: Props) {
     }
   };
   // 手柄半径用目标屏幕尺寸除以显示倍率，避免画面放大时手柄遮住标注点。
-  const screenScale=Math.max(.0001,view.fit*view.zoom);
+  const screenScale = Math.max(.0001, scale * view.zoom);
   const radius = 5/screenScale;
   const label=(x:number,y:number,text:string)=><text transform={`translate(${x} ${y}) scale(${view.mirrorX?-1:1} ${view.mirrorY?-1:1}) rotate(${-view.rotation})`} className="overlay-text">{text}</text>;
   const gravityNorm = Math.hypot(config.gravity.x,config.gravity.y) || 1;
@@ -77,7 +67,7 @@ export function AnalysisOverlay({ config, frame, mode, onChange }: Props) {
   const zero = config.zero_point;
   const flameFront = frame?.flame.point;
   const ruler = config.calibration?.points;
-  return <svg ref={svgRef} className={`analysis-overlay ${mode ? "editing" : ""}`}
+  return <svg className={`analysis-overlay ${mode ? "editing" : ""}`}
     style={{...rect,fontSize:11/screenScale}} viewBox={`0 0 ${config.width} ${config.height}`} aria-label="原视频坐标叠加与几何编辑"
     onPointerDown={(event) => {
       if (!mode || event.button !== 0) return;
@@ -101,7 +91,8 @@ export function AnalysisOverlay({ config, frame, mode, onChange }: Props) {
     <circle cx={zero.x} cy={zero.y} r={radius*.6} fill="#fff" pointerEvents="none" />
     {label(zero.x+radius*2,zero.y+radius*3,"零点")}
     <line x1={zero.x} y1={zero.y} x2={zero.x+config.gravity.x/gravityNorm*gravityLength} y2={zero.y+config.gravity.y/gravityNorm*gravityLength} className="gravity-shape" markerEnd="url(#gravity-tip)" />
-    {frame?.flame.contours?.map((points,index) => <polygon key={index} points={points.map((p)=>p.join(",")).join(" ")} className="flame-shape" />)}
+    {(frame?.flame.combined_contours ?? frame?.flame.contours)?.map((points,index) => <polygon key={index} points={points.map((p)=>p.join(",")).join(" ")} className="flame-shape" />)}
+    {frame?.flame.blue_contours?.map((points,index) => <polygon key={index} points={points.map((p)=>p.join(",")).join(" ")} className="blue-flame-shape" />)}
     {flameFront&&<g><circle cx={flameFront[0]} cy={flameFront[1]} r={radius*1.3} className="front-point flame"/>
       {label(flameFront[0]+radius*2,flameFront[1]-radius*2,"火焰前锋")}
     </g>}

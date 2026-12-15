@@ -1,4 +1,5 @@
 """Pinned local segmentation models; no heavy ML imports in the API server."""
+# 本地模型清单固定模型文件、推理参数与版本摘要，避免服务端加载重量级推理依赖。
 import hashlib
 import json
 import os

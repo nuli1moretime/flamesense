@@ -15,7 +15,7 @@ from app.analysis import analysis_manager, source_identity
 from app.db import Database, now_iso
 from app.state import store
 from app.task_models import ProcessingOptions
-from app.tasks import manager
+from app.tasks import manager, shutdown_tasks
 from app.vision.baseline import BaselineAnalyzer
 from app.vision.config import AnalysisConfig
 from app import cloud
@@ -118,6 +118,56 @@ def test_queued_cancel_and_retry_survive_restart(client,project_dir,synthetic_vi
     assert client.post(f"/api/tasks/{task['id']}/retry",json={}).status_code==200
     assert queue.get(task['id'])['status']=='queued'
     assert queue.get(task['id'])['retry_count']==1
+
+
+def test_project_open_dispatches_local_queue_without_task_reads(client, project_dir, synthetic_video, monkeypatch):
+    media, _ = setup(client, project_dir, synthetic_video)
+    ctx = store.current()
+    queue = manager(ctx)
+    with monkeypatch.context() as patch:
+        patch.setattr(queue, "wake", lambda lane: None)
+        parent = client.post("/api/tasks/batch", json={"media_ids": [media["id"]]}).raise_for_status().json()["parent_task_id"]
+
+    rows = client.get("/api/tasks").raise_for_status().json()
+    analysis = next(row for row in rows if row["parent_task_id"] == parent and row["task_type"] == "analysis")
+    assert analysis["status"] == "queued" and not queue.threads
+
+    # Simulate opening a project whose local jobs were queued when the previous process stopped.
+    shutdown_tasks()
+    store.close()
+    client.post("/api/project/open", json={"path": str(project_dir)}).raise_for_status()
+    wait(lambda: ctx.db.scalar("SELECT status FROM tasks WHERE id=?", (parent,)) == "completed")
+    children = ctx.db.query_all("SELECT task_type,status,run_id FROM tasks WHERE parent_task_id=?", (parent,))
+    assert len(children) == 2
+    assert all(child["status"] == "completed" and child["run_id"] for child in children)
+
+
+def test_paused_report_agrees_with_run_and_task(client, project_dir, synthetic_video, monkeypatch):
+    media, geometry = setup(client, project_dir, synthetic_video)
+    ctx = store.current()
+    endpoint = f"/api/media/{media['id']}/analysis/runs"
+    in_frame, resume_frame = threading.Event(), threading.Event()
+    process = BaselineAnalyzer.process
+
+    def wait_at_first_frame(self, frame, index, fps):
+        if index == 0:
+            in_frame.set()
+            assert resume_frame.wait(5)
+        return process(self, frame, index, fps)
+
+    monkeypatch.setattr(BaselineAnalyzer, "process", wait_at_first_frame)
+    run = client.post(endpoint, json=geometry.model_dump()).raise_for_status().json()
+    try:
+        assert in_frame.wait(5)
+        client.post(f"{endpoint}/{run['id']}/pause").raise_for_status()
+    finally:
+        resume_frame.set()
+    wait(lambda: ctx.db.scalar("SELECT status FROM analysis_runs WHERE id=?", (run["id"],)) == "paused")
+    task = ctx.db.query_one("SELECT status,checkpoint FROM tasks WHERE task_type='analysis' AND run_id=?", (run["id"],))
+    directory = ctx.root / run["result_dir"]
+    report = json.loads((directory / "performance.json").read_text(encoding="utf-8"))
+    assert report["status"] == task["status"] == "paused"
+    assert json.loads(task["checkpoint"])["next_frame"] > 0
 
 
 def seed_event(ctx,media,config):

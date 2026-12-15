@@ -30,6 +30,7 @@ def stage_four(api, session, output, checks):
     wait_for(lambda:api.get(media_root+'/proxy').json()['status']=='ready',timeout=40)
     config=api.get(media_root+'/analysis/config').json()['config']
     config['sample_interval_s']=.2
+    config['observe_droplets']=True
     run=api.post(media_root+'/analysis/runs',json=config).json()
     wait_for(lambda:api.get(media_root+'/analysis/runs').json()[0]['status']=='completed')
     root=media_root+f"/analysis/runs/{run['id']}/event-passes"
@@ -52,9 +53,12 @@ def stage_four(api, session, output, checks):
     assert {'extinguishment','reignition','strengthening','droplet'} <= {event['ai_type'] for event in events}
     checks.append('real sampled-video event detection through UI, including descending detached droplet')
     event=next(event for event in events if event['ai_type']=='extinguishment')
+    marker_selector=json.dumps(f".compact-event-marker[data-event-id='{event['id']}']")
+    range_selector=json.dumps(f".event-block[data-event-id='{event['id']}']")
     evaluate("document.querySelector('.review-data-toggle').click()")
     evaluate("[...document.querySelectorAll('.dock-tab')].find(n=>n.textContent.includes('时间轴')).click()")
-    evaluate("[...document.querySelectorAll('.event-block')].find(n=>n.textContent.includes('熄灭')).click()")
+    wait_for(lambda:evaluate(f"!!document.querySelector({marker_selector})"))
+    evaluate(f"document.querySelector({marker_selector}).click()")
     wait_for(lambda:evaluate(f"document.querySelector('.event-detail')?.dataset.eventId==='{event['id']}'"))
     start=max(0,event['start_s']-1)
     wait_for(lambda:abs(evaluate("document.querySelector('video').currentTime")-start)<.05)
@@ -76,14 +80,19 @@ def stage_four(api, session, output, checks):
     evaluate("[...document.querySelectorAll('.modal-foot button')].find(n=>n.textContent==='撤销最近操作').click()")
     wait_for(lambda:len(api.get(evidence_root+'/history').json())==2)
     assert api.get(evidence_root+'/history').json()[-1]['action']=='undo'
-    wait_for(lambda:evaluate("[...document.querySelectorAll('.event-block')].find(n=>n.textContent.includes('熄灭'))?.querySelector('.event-handle.end')?.disabled===false && !document.querySelector('[role=dialog]')"))
+    wait_for(lambda:evaluate(f"document.querySelector({range_selector})?.querySelector('.event-handle.end')?.disabled===false && !document.querySelector('[role=dialog]')"))
     checks.append('undo restores pending decision and appends audit history')
     # Drag the real end handle; pointer capture must save one edit and preserve raw interval.
-    position=evaluate("(() => {const n=[...document.querySelectorAll('.event-block')].find(n=>n.textContent.includes('熄灭')),h=n.querySelector('.event-handle.end'),r=h.getBoundingClientRect(),t=n.closest('.event-track').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,dx:t.width/8*.3};})()")
+    position=evaluate(f"""(() => {{
+      const n=document.querySelector({range_selector}), h=n.querySelector('.event-handle.end');
+      const r=h.getBoundingClientRect(), t=n.closest('.event-track').getBoundingClientRect();
+      return {{x:r.left+r.width/2,y:r.top+r.height/2,dx:t.width/8*.3}};
+    }})()""")
     (Path(output)/'drag-debug.json').write_text(json.dumps({'position':position,'hit':evaluate(f"document.elementFromPoint({position['x']},{position['y']})?.outerHTML")},ensure_ascii=False),encoding='utf-8')
-    session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':position['x'],'y':position['y'],'button':'left','clickCount':1})
-    session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':position['x']+position['dx'],'y':position['y'],'button':'left'})
-    session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':position['x']+position['dx'],'y':position['y'],'button':'left','clickCount':1})
+    session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':position['x'],'y':position['y'],'button':'left','buttons':1,'clickCount':1})
+    session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':position['x']+position['dx'],'y':position['y'],'buttons':1})
+    wait_for(lambda:evaluate(f"Number(document.querySelector({range_selector})?.dataset.duration)")>event['end_s']-event['start_s']+.15)
+    session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':position['x']+position['dx'],'y':position['y'],'button':'left','buttons':0,'clickCount':1})
     wait_for(lambda:len(api.get(evidence_root+'/history').json())==3)
     changed=next(row for row in api.get(root+f"/{first['id']}/events").json() if row['id']==event['id'])
     assert changed['end_s']>event['end_s']+.15 and changed['ai_end_s']==event['ai_end_s']
@@ -104,26 +113,44 @@ def stage_four(api, session, output, checks):
     evaluate("document.querySelector('.curve-event').dispatchEvent(new MouseEvent('click',{bubbles:true}))")
     wait_for(lambda:evaluate("document.querySelector('.event-detail').dataset.eventId")!=selected)
     checks.append('next pending and curve event markers share player and review selection')
-    # History reload and responsive panel visibility.
-    session.call('Emulation.setDeviceMetricsOverride',{'width':1050,'height':900,'deviceScaleFactor':1,'mobile':False})
-    assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
-    assert evaluate("getComputedStyle(document.querySelector('.event-panel')).display!=='none'")
-    session.call('Emulation.setDeviceMetricsOverride',{'width':500,'height':900,'deviceScaleFactor':1,'mobile':False})
-    assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
-    assert evaluate("(() => {const a=document.querySelector('.center').getBoundingClientRect(),b=document.querySelector('.event-panel').getBoundingClientRect();return a.bottom<=b.top+1&&b.width>300;})()")
-    wait_for(lambda:evaluate("document.querySelector('.inspector-splitter').getAttribute('aria-orientation')==='horizontal'"))
-    before=evaluate("document.querySelector('.center').getBoundingClientRect().height")
-    splitter=evaluate("(() => {const r=document.querySelector('.inspector-splitter').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()")
-    session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':splitter['x'],'y':splitter['y'],'button':'left','clickCount':1})
-    session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':splitter['x'],'y':splitter['y']+20,'button':'left'})
-    session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':splitter['x'],'y':splitter['y']+20,'button':'left','clickCount':1})
-    wait_for(lambda:evaluate("document.querySelector('.center').getBoundingClientRect().height")>before+15)
-    checks.append('stacked narrow preview and review areas retain draggable height allocation')
-    session.call('Emulation.clearDeviceMetricsOverride')
+    check_review_splitter(session, checks)
     evaluate("document.querySelector('.event-panel .event-list').scrollTop=0")
     assert evaluate('window.__uiErrors')==[]
     session.screenshot(Path(output)/'events.png')
     checks.append('responsive event panel, visible timeline and no browser exceptions')
+
+
+def check_review_splitter(session, checks):
+    evaluate = session.evaluate
+    desktop_width=evaluate('window.innerWidth')
+    session.call('Emulation.setDeviceMetricsOverride',{'width':1050,'height':900,'deviceScaleFactor':1,'mobile':False})
+    wait_for(lambda:evaluate("window.innerWidth===1050"))
+    assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
+    assert evaluate("getComputedStyle(document.querySelector('.event-panel')).display!=='none'")
+    session.call('Emulation.setDeviceMetricsOverride',{'width':500,'height':900,'deviceScaleFactor':1,'mobile':False})
+    wait_for(lambda:evaluate("window.innerWidth===500"))
+    # Device emulation can update CSS and innerWidth before the desktop resize notification.
+    evaluate("window.dispatchEvent(new Event('resize'))")
+    assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
+    assert evaluate("(() => {const a=document.querySelector('.center').getBoundingClientRect(),b=document.querySelector('.event-panel').getBoundingClientRect();return a.bottom<=b.top+1&&b.width>300;})()")
+    wait_for(lambda:evaluate("document.querySelector('.inspector-splitter').getAttribute('aria-orientation')==='horizontal'"))
+    before=evaluate("document.querySelector('.center').getBoundingClientRect().height")
+    splitter=evaluate("""(() => {
+      const n=document.querySelector('.inspector-splitter'), r=n.getBoundingClientRect();
+      const x=r.left+r.width/2, y=r.top+r.height/2;
+      return {x,y,width:r.width,height:r.height,value:n.getAttribute('aria-valuenow'),
+              hit:document.elementFromPoint(x,y)?.className};
+    })()""")
+    assert splitter['width'] > 0 and 'inspector-splitter' in (splitter.get('hit') or ''), splitter
+    session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':splitter['x'],'y':splitter['y'],'buttons':0})
+    session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':splitter['x'],'y':splitter['y'],'button':'left','buttons':1,'clickCount':1})
+    session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':splitter['x'],'y':splitter['y']+20,'button':'left','buttons':1})
+    wait_for(lambda:evaluate("Number(document.querySelector('.inspector-splitter').getAttribute('aria-valuenow'))") > float(splitter['value']) + 15)
+    session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':splitter['x'],'y':splitter['y']+20,'button':'left','buttons':0,'clickCount':1})
+    wait_for(lambda:evaluate("document.querySelector('.center').getBoundingClientRect().height")>before+15)
+    checks.append('stacked narrow preview and review areas retain draggable height allocation')
+    session.call('Emulation.clearDeviceMetricsOverride')
+    wait_for(lambda:evaluate('window.innerWidth')==desktop_width)
 
 
 if __name__=='__main__':main(stage_four)

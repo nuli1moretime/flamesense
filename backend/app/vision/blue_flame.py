@@ -6,6 +6,7 @@ run only when two lateral arcs are present.  A candidate is accepted only when
 the second-stage mask overlaps both arcs at a comparable height.
 """
 
+# 蓝焰处理先筛查主火焰底部两侧的蓝色弧段，再校验模型掩膜是否覆盖这些证据。
 from dataclasses import dataclass
 
 import cv2
@@ -103,7 +104,7 @@ class BlueFlameRing:
             return None
         return cls(rows, columns, context_rows, context_columns, support, lateral, cable_band, minimum)
 
-    def width(self, mask: np.ndarray) -> float | None:
+    def confirmed_mask(self, mask: np.ndarray) -> np.ndarray | None:
         row_offset = self.rows.start - self.context_rows.start
         column_offset = self.columns.start - self.context_columns.start
         height, width = self.color.shape
@@ -117,4 +118,8 @@ class BlueFlameRing:
             return None
         # Stay near the confirmed arc, even if SAM 3 also segmented a reflection.
         near_arc = cv2.dilate(confirmed.astype(np.uint8), np.ones((5, 5), np.uint8), 8)
-        return float(np.ptp(self.lateral[local & (near_arc != 0)]))
+        return local & (near_arc != 0)
+
+    def width(self, mask: np.ndarray) -> float | None:
+        confirmed = self.confirmed_mask(mask)
+        return float(np.ptp(self.lateral[confirmed])) if confirmed is not None else None

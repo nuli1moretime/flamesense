@@ -30,7 +30,7 @@ def hardware():
     with _hardware_lock:
         if _hardware and monotonic() - _hardware[0] < 60:
             return _hardware[1]
-        from .video_runtime import _memory_snapshot
+        from .runtime.video_runtime import _memory_snapshot
         snapshot = _memory_snapshot()
         executable = shutil.which("nvidia-smi")
         value = dict(cpu_threads=os.cpu_count() or 1, memory_bytes=snapshot[0] if snapshot else None,

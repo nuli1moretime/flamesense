@@ -204,7 +204,7 @@ def test_sam3_prompt_updates_only_the_selected_media_setting(client, project_dir
 def test_analysis_memory_stop_preserves_samples_and_resumes(client, project_dir, synthetic_video, monkeypatch):
     from app.analysis import analysis_manager
     from app.errors import AppError
-    from app.video_runtime import MemoryGuard
+    from app.runtime.video_runtime import MemoryGuard
 
     media = imported(client, project_dir, synthetic_video)
     root = f"/api/media/{media['id']}/analysis"
@@ -232,13 +232,13 @@ def test_analysis_memory_stop_preserves_samples_and_resumes(client, project_dir,
 
 
 def test_analysis_lowers_decode_threads_without_skipping_samples(client, project_dir, synthetic_video, monkeypatch):
-    from app import analysis
+    from app.analysis import sampling as analysis_sampling
 
     media = imported(client, project_dir, synthetic_video)
     root = f"/api/media/{media['id']}/analysis"
     checks = 0
     reductions = []
-    reopen = analysis.reduce_capture_threads
+    reopen = analysis_sampling.reduce_capture_threads
 
     def pressure_after_start(_guard):
         nonlocal checks
@@ -249,9 +249,9 @@ def test_analysis_lowers_decode_threads_without_skipping_samples(client, project
         reductions.append((threads, cursor))
         return reopen(capture, path, threads, cursor)
 
-    monkeypatch.setattr(analysis.MemoryGuard, "check", pressure_after_start)
-    monkeypatch.setattr(analysis, "choose_decode_threads", lambda _width, _height: 4)
-    monkeypatch.setattr(analysis, "reduce_capture_threads", track_reopen)
+    monkeypatch.setattr(analysis_sampling.MemoryGuard, "check", pressure_after_start)
+    monkeypatch.setattr(analysis_sampling, "choose_decode_threads", lambda _width, _height: 4)
+    monkeypatch.setattr(analysis_sampling, "reduce_capture_threads", track_reopen)
     response = client.post(root + "/runs", json=config().model_dump())
     assert response.status_code == 202, response.text
     run_id = response.json()["id"]
@@ -293,7 +293,7 @@ def test_analysis_prepares_next_frames_during_sample_processing(client, project_
     monkeypatch.setattr(BaselineAnalyzer, "process", process_sample)
     media = imported(client, project_dir, synthetic_video)
     root = f"/api/media/{media['id']}/analysis/runs"
-    run_id = client.post(root, json=config().model_dump()).json()["id"]
+    run_id = client.post(root, json=config(observe_droplets=True).model_dump()).json()["id"]
     try:
         assert fourth_sample_started.wait(5)
         live = next(row for row in client.get(root).json() if row["id"] == run_id)
@@ -342,7 +342,8 @@ def test_real_analysis_and_immutable_review(client,project_dir,synthetic_video):
     assert performance["producer"]["original_frames"] == 45
     assert all(value >= 0 for key, value in performance.items() if key.endswith("_seconds"))
     assert performance["producer"]["decode_seconds"] >= 0
-    assert performance["producer"]["droplet_seconds"] >= 0
+    assert "droplet_seconds" not in performance["producer"]
+    assert run["has_frame_droplet_observations"] is False
     db = store.current().db
     assert db.scalar("SELECT unit FROM measurements WHERE analysis_run_id=? AND metric='flame_area' LIMIT 1",(run_id,))=="px²"
     assert db.scalar("SELECT COUNT(*) FROM measurements WHERE analysis_run_id=? AND source='ai'",(run_id,))==165
