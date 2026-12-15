@@ -58,8 +58,9 @@ def ensure_cpu_memory(extra_bytes=0):
         return
     reserve = max(512 * 1024**2, min(status.total // 8, 2 * 1024**3))
     required = reserve + extra_bytes
-    if status.available < required:
-        raise RuntimeError(f"CPU 推理内存不足：可用 {status.available / 1024**3:.1f} GiB，"
+    if min(status.available, status.available_page) < required:
+        raise RuntimeError(f"推理所需的系统内存不足：可用 {status.available / 1024**3:.1f} GiB，"
+                           f"剩余提交额度 {status.available_page / 1024**3:.1f} GiB，"
                            f"本步骤预计至少需要 {required / 1024**3:.1f} GiB。"
                            "请关闭占用内存的程序，或改用较小的分割模型。")
 

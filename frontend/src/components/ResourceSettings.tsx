@@ -5,6 +5,7 @@ import { api, boot, request } from "../api";
 import { Modal } from "./Modal";
 import { LocalFolderPicker } from "./LocalFolderPicker";
 import { ProjectTransfer } from "./ProjectTransfer";
+import { PerformanceSettings } from "./PerformanceSettings";
 
 type Device = "auto" | "cpu" | "cuda";
 type Job = { stage: string; action?: string; algorithm?: string; error?: string | null; file?: string;
@@ -190,8 +191,9 @@ export function ResourceDialog({ onClose, onImported, projectOpen, initialTab="m
   const [footerTarget,setFooterTarget]=useState<HTMLDivElement|null>(null);
   const close=()=>{void request(endpoint,{method:"PUT",body:JSON.stringify({setup_seen:true})}).catch(()=>{});onClose();};
   return <Modal title="设置" width={780} onClose={close} footer={tab==="models"?<div className="resource-footer-host" ref={setFooterTarget}/>:undefined}>
-    <nav className="resource-dialog-tabs" aria-label="设置分类">{[["models","模型"],["storage","存储"],["diagnostics","诊断"],["projects","项目恢复"]].map(([id,label])=><button key={id} type="button" className={`btn compact ${tab===id?"primary":""}`} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+    <nav className="resource-dialog-tabs" aria-label="设置分类">{[["models","模型"],["performance","性能"],["storage","存储"],["diagnostics","诊断"],["projects","项目恢复"]].map(([id,label])=><button key={id} type="button" className={`btn compact ${tab===id?"primary":""}`} onClick={()=>setTab(id)}>{label}</button>)}</nav>
     {tab==="models"&&<ResourceSettings key={tab} onConfigured={onClose} footerTarget={footerTarget}/>}
+    {tab==="performance"&&<PerformanceSettings/>}
     {tab==="storage"&&<ResourceSettings key={tab} section="storage"/>}
     {tab==="diagnostics"&&<ResourceSettings key={tab} section="diagnostics"/>}
     {tab==="projects"&&<ProjectTransfer canBackup={projectOpen} onImported={onImported}/>}

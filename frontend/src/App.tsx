@@ -20,7 +20,7 @@ import type {
   ValidationReport,
 } from "./types";
 import { Welcome } from "./components/Welcome";
-import { Workspace } from "./components/Workspace";
+import { Workspace } from "./components/workspace/Workspace";
 import { Toasts } from "./components/Toasts";
 import { BrandMark } from "./components/BrandMark";
 import { ResourceDialog } from "./components/ResourceSettings";

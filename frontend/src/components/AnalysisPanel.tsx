@@ -145,6 +145,11 @@ export function AnalysisPanel({ analysis:a, time, fps, frame, onMode, onLocate }
           </section>}
           <section className="analysis-section">
             <h3>采样</h3>
+            <label className="check-row" title="为熔滴检测记录采样点之间的亮斑，开启后会增加分析耗时">
+              <input type="checkbox" checked={!!c.observe_droplets} disabled={a.busy}
+                onChange={event=>update({observe_droplets:event.target.checked})}/>
+              逐帧亮斑观察（用于熔滴检测）
+            </label>
             <label className="check-row" title={a.payload?.model.supports_blue_flame?undefined:"使用支持蓝焰识别的 SAM 3 时可用"}>
               <input type="checkbox" checked={!!c.detect_blue_flame}
                 disabled={a.busy||!a.payload?.model.supports_blue_flame}

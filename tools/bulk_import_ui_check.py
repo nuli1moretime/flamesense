@@ -35,9 +35,13 @@ def bulk_check(api,session,output,checks):
     checks.append('overview removes duplicate actions, separates three summary cards and uses three-character colored status actions; compact SVG dots are centered')
     evaluate("document.querySelector('.titlebar-right .primary').click()")
     wait_for(lambda:evaluate("!!document.querySelector('.picker-destination')"))
-    evaluate("document.querySelector('.picker-address input').focus();document.querySelector('.picker-address input').select()")
-    session.call('Input.insertText',{'text':str(folder)})
-    evaluate("document.querySelector('.picker-address').requestSubmit()")
+    evaluate(f"""(() => {{
+        const form = document.querySelector('.picker-address');
+        const input = form.querySelector('input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, {json.dumps(str(folder))});
+        input.dispatchEvent(new Event('input', {{bubbles:true}}));
+        form.requestSubmit();
+    }})()""")
     wait_for(lambda:evaluate("document.querySelectorAll('.picker-file').length===2"))
     evaluate("document.querySelectorAll('.picker-file input').forEach(n=>n.click())")
     select('[aria-label=导入实验组]',groups[0]['id']);select('[aria-label=导入工况]',conditions[0]['id'])

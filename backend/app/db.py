@@ -1,5 +1,5 @@
 # 文件职责：维护项目 SQLite 表、迁移、连接和事务约定。上层服务通过这里访问数据库。
-"""SQLite persistence layer.
+"""SQLite 持久化层。
 
 The app deliberately avoids an ORM: the schema is small, the queries are
 explicit, and a plain sqlite3 connection keeps the Windows bundle dependency
@@ -243,6 +243,7 @@ class Database:
         try:
             # MODIFY: Close the connection even when initialization fails.
             # SQLite 外键开关作用于单个连接。每次开启，确保删除项目引用时按定义处理关联记录。
+            # 事务边界与连接生命周期绑定：调用方只需负责 SQL，异常会在离开上下文前回滚并向上抛出。
             conn.execute("PRAGMA foreign_keys = ON")
             yield conn
             conn.commit()
@@ -257,6 +258,7 @@ class Database:
     def initialize(self) -> None:
         with self.connect() as conn:
             current = conn.execute("PRAGMA user_version").fetchone()[0]
+            # 新软件可以逐版升级旧项目；反向打开较新数据库则拒绝，避免旧代码误改未知结构。
             if current > SCHEMA_VERSION:
                 raise conflict("项目数据库由更新版本的 FlameSense 创建，请升级软件后打开。", "project_schema_too_new")
             has_project = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project'").fetchone()
@@ -292,6 +294,7 @@ class Database:
                         conn.backup(backup)
                     finally:
                         backup.close()
+            # 升级前保留一份原库备份，再应用幂等建表和列迁移，降低项目数据升级失败的恢复成本。
             conn.executescript(SCHEMA)
             columns = {row[1] for row in conn.execute("PRAGMA table_info(analysis_runs)")}
             for name, definition in (("progress", "REAL NOT NULL DEFAULT 0"),

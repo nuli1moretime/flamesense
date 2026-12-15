@@ -47,7 +47,9 @@ class BaselineAnalyzer:
     # 处理原始 BGR 图像，按帧索引和 fps 计算秒数。
     # 火焰轮廓、前锋和几何测量均基于原始像素。
     def process(self, frame: np.ndarray, frame_index: int, fps: float) -> dict:
-        segmentation = self.segmenter.segment(frame, self.config)
+        return self.measure(frame, frame_index, fps, self.segmenter.segment(frame, self.config))
+
+    def measure(self, frame, frame_index, fps, segmentation):
         ys, xs = np.nonzero(segmentation.mask)
         metrics, front = flame_metrics(np.column_stack((xs, ys)), self.config)
         # A missing blue ring is a valid observation, not a zero-width ring.
@@ -67,6 +69,9 @@ class BaselineAnalyzer:
                             "heuristic_score": segmentation.score},
                   "pyrolysis": pyrolysis, "metrics_px": metrics,
                   "elapsed_ms": round(segmentation.elapsed_ms, 3), "reviewed": False}
+        if segmentation.blue_contours:
+            result["flame"]["blue_contours"] = segmentation.blue_contours
+            result["flame"]["combined_contours"] = segmentation.combined_contours
         result["coordinate_system"] = "original_pixels_x_right_y_down"
         return apply_units(result, self.config)
 

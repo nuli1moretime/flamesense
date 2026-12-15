@@ -1,4 +1,5 @@
-"""资源管理 API。无需打开项目，首次安装时即可配置和查看失败原因。"""
+"""资源管理 API。无需打开项目，首次安装时即可配置模型、硬件和离线资源。"""
+# 资源接口与项目生命周期解耦，使首次安装和模型修复不依赖已打开的项目。
 from typing import Literal
 from fastapi import APIRouter
 from fastapi.responses import Response

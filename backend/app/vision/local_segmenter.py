@@ -1,4 +1,5 @@
 """适配固定权重的本地模型进程，沿用原图 ROI、测量和进程复用协议。"""
+# 将不同本地分割模型封装成统一分割器接口，并复用隔离的推理子进程。
 import os
 from pathlib import Path
 import queue
@@ -11,6 +12,8 @@ from .sam3 import Sam3Segmenter,_take_idle_worker,_close_process
 from .inference_runtime import requested_device,accept_ready
 
 class LocalModelSegmenter(Sam3Segmenter):
+    packed_masks = False
+    supports_blue_flame = False
     def __init__(self,algorithm,root=None):
         self.algorithm=algorithm
         from ..resource_paths import managed_model

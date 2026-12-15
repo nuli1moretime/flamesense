@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from .deps import current_project
 from .. import cloud
-from ..analysis import dumps
+from ..json_utils import dumps
 from ..db import now_iso
 from ..errors import conflict, bad_request
 

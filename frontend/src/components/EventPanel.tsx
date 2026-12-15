@@ -95,7 +95,11 @@ export function EventPanel({controller:c,runs,runId,onRun,onSelect,sourceMatches
       </section>
     </div></details>
     {c.error&&<div className="form-error review-error" role="alert">{c.error}<button className="btn ghost compact" onClick={c.retry}>重试</button></div>}
-    {run?.status==="completed"&&!dropletAvailable&&<p className="review-data-note">此分析缺少逐帧亮斑数据。重新分析后可检测熔滴。</p>}
+    {run?.status==="completed"&&run.has_frame_droplet_observations===false&&<p className="review-data-note">
+      {dropletAvailable
+        ?"此分析仅用采样帧轮廓检测熔滴，可能漏掉采样点之间的短暂熔滴。"
+        :"此分析缺少熔滴检测数据。请开启「逐帧亮斑观察」后重新分析。"}
+    </p>}
     {c.activePass?.config.bottom_data_available===false&&<p className="review-data-note">该记录缺少火焰底部位置。重新分析视频后可检测火焰跳跃。</p>}
     <section className="inspector-section review-queue" aria-label="候选事件">
         <div className="event-filters"><select aria-label="事件复核状态筛选" value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">全部状态</option>{Object.entries(reviewLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><select aria-label="事件类型筛选" value={typeFilter} onChange={event=>setTypeFilter(event.target.value)}><option value="all">全部类型</option>{Object.entries(eventLabels).filter(([id])=>id!=="flame_front"||c.events.some(event=>event.type===id)).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></div>

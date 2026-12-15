@@ -14,11 +14,13 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 import cv2
 from . import credentials
-from .analysis import dumps, read_frame, source_matches
+from .json_utils import dumps
+from .video.frame_reader import read_frame
+from .video.source import source_matches
 from .db import now_iso
 from .errors import bad_request, conflict, not_found
 from .media import MediaService
-from .task_models import CloudSettings, CloudConfigRequest
+from .tasks.models import CloudSettings, CloudConfigRequest
 
 PROMPT = "请用中文描述这些燃烧实验候选事件证据。每张图含事件编号与原视频时间。区分观察与推断，说明遮挡和不确定性。不得推算像素或物理测量，不得替代人工确认。"
 

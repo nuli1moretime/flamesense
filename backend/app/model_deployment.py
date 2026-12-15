@@ -65,8 +65,8 @@ def start_job(function, **initial):
     if not operation.acquire(blocking=False):
         raise AppError(409, "已有模型或资源操作正在执行", "resource_busy")
     # 锁与模型分析共用，避免测试或迁移与正在运行的重型推理争抢内存。
-    from .analysis import _worker_slot
-    if not _worker_slot.acquire(blocking=False):
+    from .runtime.worker_slot import worker_slot
+    if not worker_slot.acquire(blocking=False):
         operation.release()
         raise AppError(409, "请先等待当前分析或预览完成", "analysis_busy")
     try:
@@ -74,7 +74,7 @@ def start_job(function, **initial):
         update(stage="preparing", error=None, file=None, downloaded_bytes=0, total_bytes=0,
                speed_bytes_s=0, **initial)
     except Exception:
-        _worker_slot.release()
+        worker_slot.release()
         operation.release()
         raise
     def run():
@@ -91,7 +91,7 @@ def start_job(function, **initial):
             update(stage="interrupted" if _cancel.is_set() else "failed",
                    error="操作已停止，可以重试继续安装" if _cancel.is_set() else str(exc))
         finally:
-            _worker_slot.release()
+            worker_slot.release()
             operation.release()
     threading.Thread(target=run, daemon=True, name="model-deployment").start()
     return status()

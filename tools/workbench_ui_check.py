@@ -18,23 +18,50 @@ def workbench_check(api,session,output,checks):
     original_frames=api.get(root+f"/runs/{run['id']}/frames").json()
     def box(selector):return evaluate(f"(() => {{const r=document.querySelector({json.dumps(selector)}).getBoundingClientRect();return {{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}};}})()")
     def click_title(title):evaluate(f"document.querySelector('[title={json.dumps(title)}]').click()")
-    def wheel(selector,dy,modifiers):
-        b=box(selector)
-        session.call('Input.dispatchMouseEvent',{'type':'mouseWheel','x':b['x'],'y':b['y'],'deltaY':dy,'deltaX':0,'modifiers':modifiers})
+    def wheel(selector, delta_y, *, ctrl=False, shift=False):
+        event = json.dumps({
+            'bubbles': True, 'cancelable': True, 'deltaY': delta_y,
+            'ctrlKey': ctrl, 'shiftKey': shift,
+        })
+        evaluate(f"""(() => {{
+            const node = document.querySelector({json.dumps(selector)});
+            const rect = node.getBoundingClientRect();
+            node.dispatchEvent(new WheelEvent('wheel', {{...{event},
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+            }}));
+        }})()""")
     def drag(selector,dx,dy,modifiers=0):
         b=box(selector)
-        session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':b['x'],'y':b['y'],'button':'left','clickCount':1,'modifiers':modifiers})
-        session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':b['x']+dx,'y':b['y']+dy,'button':'left','modifiers':modifiers})
-        session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':b['x']+dx,'y':b['y']+dy,'button':'left','clickCount':1,'modifiers':modifiers})
-    wheel('.video-stage',-350,2)
+        session.call('Input.dispatchMouseEvent',{'type':'mousePressed','x':b['x'],'y':b['y'],'button':'left','buttons':1,'clickCount':1,'modifiers':modifiers})
+        session.call('Input.dispatchMouseEvent',{'type':'mouseMoved','x':b['x']+dx,'y':b['y']+dy,'button':'left','buttons':1,'modifiers':modifiers})
+        session.call('Input.dispatchMouseEvent',{'type':'mouseReleased','x':b['x']+dx,'y':b['y']+dy,'button':'left','buttons':0,'clickCount':1,'modifiers':modifiers})
+    wheel('.video-stage', -350, ctrl=True)
     wait_for(lambda:evaluate("Number(document.querySelector('.video-stage').dataset.zoom)>1.5"))
-    click_title('向右旋转90°');click_title('水平镜像')
+    click_title('向右旋转90°')
+    evaluate("[...document.querySelectorAll('.image-toolbar button')].find(button=>button.offsetParent && button.textContent==='水平镜像').click()")
     assert evaluate("document.querySelector('.video-stage').dataset.rotation==='90' && document.querySelector('.video-stage').dataset.mirrorX==='true'")
     checks.append('Ctrl-wheel zoom and image rotation/mirror transform the video, still and overlay together')
     evaluate("[...document.querySelectorAll('.analysis-panel button')].find(n=>n.textContent==='距离零点').click()")
-    session.call('Runtime.evaluate',{'expression':'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))','awaitPromise':True})
-    handle=evaluate("(() => {const n=document.querySelector('.axis-handle'),m=n.getScreenCTM(),t=document.querySelector('.overlay-text').getScreenCTM();return {radius:Number(n.getAttribute('r'))*Math.hypot(m.a,m.b),a:t.a,b:t.b,c:t.c,d:t.d};})()")
-    assert abs(handle['radius']-5)<.1 and handle['a']>0 and handle['d']>0 and abs(handle['b'])<1e-6 and abs(handle['c'])<1e-6,handle
+    wait_for(lambda:evaluate("!!document.querySelector('.analysis-overlay .axis-handle') && !!document.querySelector('.analysis-overlay .overlay-text')"))
+    def handle_geometry():
+        return evaluate("""(() => {
+            const svg=document.querySelector('.analysis-overlay'), parent=svg.parentElement;
+            const node=svg.querySelector('.axis-handle'), matrix=node.getScreenCTM();
+            const text=svg.querySelector('.overlay-text').getScreenCTM();
+            return {radius:Number(node.getAttribute('r'))*Math.hypot(matrix.a,matrix.b),
+                a:text.a, b:text.b, c:text.c, d:text.d, svg:[svg.clientWidth,svg.clientHeight],
+                plane:[parent.clientWidth,parent.clientHeight], viewBox:svg.getAttribute('viewBox'),
+                zoom:parent.parentElement.dataset.zoom};
+        })()""")
+    def handles_after_resize():
+        handle=handle_geometry()
+        return handle if abs(handle['radius']-5)<.1 else None
+    try:
+        handle=wait_for(handles_after_resize)
+    except AssertionError as error:
+        raise AssertionError(handle_geometry()) from error
+    assert handle['a']>0 and handle['d']>0 and abs(handle['b'])<1e-6 and abs(handle['c'])<1e-6,handle
     checks.append('annotation handles keep usable screen size and labels remain upright after rotation and mirroring')
     p=evaluate("(() => {const svg=document.querySelector('.analysis-overlay'),p=new DOMPoint(180,95).matrixTransform(svg.getScreenCTM());return {x:p.x,y:p.y};})()")
     hit=evaluate(f"document.elementFromPoint({p['x']},{p['y']})?.outerHTML.slice(0,250)")
@@ -58,29 +85,49 @@ def workbench_check(api,session,output,checks):
     wait_for(lambda:box('.analysis-panel')['w']>width+60 and box('.dock')['h']>height+45 and box('.sidebar')['w']>sidebar+25)
     checks.append('independent inspector, media sidebar and bottom data-panel splitters resize real work areas')
     evaluate("[...document.querySelectorAll('.dock-tab')].find(n=>n.textContent.includes('时间轴')).click()")
+    click_title('显示全部时间')
     wait_for(lambda:evaluate("document.querySelectorAll('.compact-event-marker').length>0"))
     assert evaluate("!document.querySelector('.filmstrip') && !document.querySelector('.film-frame')")
     passes=api.get(root+f"/runs/{run['id']}/event-passes").json()
     candidates=api.get(root+f"/runs/{run['id']}/event-passes/{passes[0]['id']}/events").json()
     interval=next(event for event in candidates if event['ai_type']=='extinguishment')
     marker=f".compact-event-marker[data-event-id='{interval['id']}']"
-    evaluate(f"document.querySelector({json.dumps(marker)}).click()")
+    def choose_interval():
+        if evaluate(f"!!document.querySelector({json.dumps(marker)})"):
+            evaluate(f"document.querySelector({json.dumps(marker)}).click()")
+            return True
+        count=evaluate("document.querySelectorAll('.compact-event-marker.cluster').length")
+        start=f"{interval['start_s']:.2f} s"
+        for index in range(count):
+            evaluate(f"document.querySelectorAll('.compact-event-marker.cluster')[{index}]?.click()")
+            if evaluate(f"""(() => {{
+                const candidate=[...document.querySelectorAll('.event-cluster-list button')].find(button =>
+                    button.querySelector('span')?.textContent==='熄灭候选' &&
+                    button.querySelector('small')?.textContent.startsWith({json.dumps(start)}));
+                candidate?.click();
+                return !!candidate;
+            }})()"""):
+                return True
+        return False
+    wait_for(choose_interval)
     wait_for(lambda:evaluate("!!document.querySelector('.review-data-toggle')"))
-    evaluate("document.querySelector('.review-data-toggle').click()")
+    evaluate("document.querySelector('.review-data-toggle[aria-pressed=false]')?.click()")
     range_selector=f".event-block[data-event-id='{interval['id']}']"
-    full_width=evaluate(f"Number(document.querySelector({json.dumps(range_selector)}).dataset.rangeWidth)")
-    full_span=evaluate("Number(document.querySelector('.dock').dataset.viewEnd)-Number(document.querySelector('.dock').dataset.viewStart)")
+    event_width=f"Number(document.querySelector({json.dumps(range_selector)})?.dataset.rangeWidth)"
+    wait_for(lambda:evaluate(f"{event_width}>1"))
     current_time=evaluate("document.querySelector('video').currentTime")
-    wheel('.dock-body',-300,2)
+    wheel('.dock-body', -300, ctrl=True)
     wait_for(lambda:evaluate("Number(document.querySelector('.dock').dataset.viewEnd)-Number(document.querySelector('.dock').dataset.viewStart)<6"))
     first_start=evaluate("Number(document.querySelector('.dock').dataset.viewStart)")
-    wheel('.dock-body',75,8)
+    wheel('.dock-body', 75, shift=True)
     wait_for(lambda:evaluate("Number(document.querySelector('.dock').dataset.viewStart)")>first_start)
     assert abs(evaluate("document.querySelector('video').currentTime")-current_time)<.02
     selected_range=evaluate("[document.querySelector('.dock').dataset.viewStart,document.querySelector('.dock').dataset.viewEnd]")
-    scaled_width=evaluate(f"Number(document.querySelector({json.dumps(range_selector)}).dataset.rangeWidth)")
-    scaled_span=float(selected_range[1])-float(selected_range[0])
-    assert abs(scaled_width/full_width-full_span/scaled_span)<.01
+    window_start, window_end = map(float, selected_range)
+    visible_seconds = max(0, min(interval['end_s'], window_end) - max(interval['start_s'], window_start))
+    track_width = evaluate("document.querySelector('.event-track').clientWidth")
+    expected_width = max(1, track_width * visible_seconds / (window_end - window_start))
+    wait_for(lambda:abs(evaluate(event_width) - expected_width) < 1)
     assert evaluate("[...document.querySelectorAll('.compact-event-marker')].every(n=>getComputedStyle(n).bottom==='17px')")
     checks.append('events share one marker row and the selected interval scales proportionally')
     for name in ('测量曲线','时间轴'):
@@ -89,6 +136,8 @@ def workbench_check(api,session,output,checks):
     assert evaluate("![...document.querySelectorAll('.dock-tab')].some(n=>n.textContent.includes('任务'))")
     checks.append('Ctrl/Shift wheel zoom and pan one shared timeline/curve/event range without seeking or duplicate task navigation')
     assert evaluate("document.querySelectorAll('.dock-tab').length===2")
+    # The review layout caps the dock height. Verify large curve resizing in analysis.
+    evaluate("document.querySelector('.rail-item[title=分析]').click()")
     evaluate("[...document.querySelectorAll('.dock-tab')].find(n=>n.textContent.includes('测量曲线')).click()")
     wait_for(lambda:evaluate("!!document.querySelector('.curve-plot svg')"))
     def chart_geometry():
@@ -110,7 +159,7 @@ def workbench_check(api,session,output,checks):
     checks.append('curve resize redraws pixel-sized axes with more ticks and stable fonts/strokes while preserving measurements')
     evaluate("[...document.querySelectorAll('.dock-tab')].find(n=>n.textContent.includes('时间轴')).click()")
     click_title('显示全部时间')
-    evaluate(f"document.querySelector({json.dumps(marker)}).click()")
+    wait_for(choose_interval)
     wait_for(lambda:evaluate("!!document.querySelector('.review-decision-bar')"))
     assert evaluate("(() => {const a=document.querySelector('.review-decision-bar').getBoundingClientRect(),p=document.querySelector('.event-panel').getBoundingClientRect();return a.top>=p.top&&a.bottom<=p.bottom+1;})()")
     evaluate("document.querySelector('.event-list').scrollTop=10000")

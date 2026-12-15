@@ -11,7 +11,6 @@ import runpy
 import sys
 import threading
 import time
-from types import SimpleNamespace
 
 
 def main():
@@ -37,17 +36,17 @@ def main():
     sys.path[:0] = [str(root / "vendor/python"), str(root / "backend")]
 
     import cv2
-    from app.analysis import AnalysisManager, dumps
+    from app.analysis import sampling
+    from app.json_utils import dumps
     from app.task_models import ProcessingOptions
-    from app.video_runtime import MemoryGuard
+    from app.runtime.video_runtime import MemoryGuard
     from app.vision.config import AnalysisConfig
 
     if args.reference:
         # 显式加载调用者提供的旧版实现；同时恢复逐帧新分配，重现优化前流程。
-        from app import analysis
         from app.vision import events
         events._bright_regions = runpy.run_path(str(args.reference))["_bright_regions"]
-        original = analysis.open_capture
+        original = sampling.open_capture
 
         class FreshCapture:
             def __init__(self, capture):
@@ -59,7 +58,7 @@ def main():
             def __getattr__(self, name):
                 return getattr(self.capture, name)
 
-        analysis.open_capture = lambda *a, **k: FreshCapture(original(*a, **k))
+        sampling.open_capture = lambda *a, **k: FreshCapture(original(*a, **k))
 
     config = AnalysisConfig.model_validate(geometry)
     capture = cv2.VideoCapture(str(args.video))
@@ -80,10 +79,10 @@ def main():
     profile = {}
     digest, sample_digest = hashlib.sha256(), hashlib.sha256()
     samples, observations = [], 0
-    iterator = AnalysisManager._prepare_frames(
-        SimpleNamespace(cancel_event=threading.Event()), row, config, ProcessingOptions(),
+    iterator = sampling.prepare_frames(
+        row, config, ProcessingOptions(),
         range(start, stop), state, MemoryGuard(), threading.Event(),
-        nearest_frame=True, observe_droplets=True, profile=profile)
+        cancel_event=threading.Event(), nearest_frame=True, observe_droplets=True, profile=profile)
     timer = cProfile.Profile()
     started = time.perf_counter()
     timer.enable()

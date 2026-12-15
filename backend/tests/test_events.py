@@ -204,7 +204,7 @@ def test_event_pass_replays_droplets_between_samples_without_decoding(client, pr
         return original_process(self, image, index, fps)
 
     monkeypatch.setattr(BaselineAnalyzer, "process", interrupt_at_detachment)
-    run_id = client.post(root, json=config(sample_interval_s=.25).model_dump()).json()["id"]
+    run_id = client.post(root, json=config(sample_interval_s=.25, observe_droplets=True).model_dump()).json()["id"]
     assert wait_run(client, media["id"], run_id)["status"] == "failed"
     monkeypatch.setattr(BaselineAnalyzer, "process", original_process)
     task = next(task for task in client.get("/api/tasks").json() if task["run_id"] == run_id)

@@ -1,14 +1,19 @@
 // 文件职责：管理特定分析运行的检测批次、候选、选中项与复核写入。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLatestList } from "./useLatestList";
 import { eventApi } from "../eventApi";
 import { defaultRules, type EventEdit, type EventPass, type EventRules, type VideoEvent } from "../eventTypes";
 
 // 列表归属特定检测批次。同一批次刷新时保留候选，切换批次时清除选择，
 // 并隔离前一批次迟到的写入结果。
-export function useEvents(mediaId:string|null,runId:string|null,requestedPassId:string|null=null) {
-  const [passes,setPasses]=useState<EventPass[]>([]),[passId,setPassId]=useState<string|null>(null);
-  const [selectedId,setSelectedId]=useState<string|null>(null);
+export function useEvents(mediaId: string | null, runId: string | null, request: {passId: string | null} | null) {
+  const scope = useMemo(() => ({ mediaId, runId, request }), [mediaId, runId, request]);
+  const [loadedScope, setLoadedScope] = useState<typeof scope | null>(null);
+  const [storedPasses,setPasses]=useState<EventPass[]>([]),[storedPassId,setPassId]=useState<string|null>(null);
+  const [storedSelectedId,setSelectedId]=useState<string|null>(null);
+  const passes = loadedScope === scope ? storedPasses : [];
+  const passId = loadedScope === scope ? storedPassId : null;
+  const selectedId = loadedScope === scope ? storedSelectedId : null;
   const [importantOnly,setImportantOnly]=useState(true);
   const [rules,setRules]=useState<EventRules>(defaultRules),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
   const [passReload, setPassReload] = useState(0);
@@ -25,12 +30,14 @@ export function useEvents(mediaId:string|null,runId:string|null,requestedPassId:
   useEffect(()=>{
     const epoch=++generation.current;
     const controller = new AbortController();
+    const requestedPassId = request?.passId;
+    setLoadedScope(scope);
     setPasses([]);setPassId(null);setEvents([]);setSelectedId(null);setBusy(false);setError(null);setProgressError(null);setRules(defaultRules);
     if(mediaId&&runId) void eventApi.passes(mediaId,runId,controller.signal).then(rows=>{
       if(epoch===generation.current){const target=requestedPassId?rows.find(row=>row.id===requestedPassId):rows[0];setPasses(rows);setPassId(target?.id??null);if(target)setRules({...defaultRules,...target.config.rules});if(requestedPassId&&!target)setError("对应检测历史已不存在，请手动选择检测记录。");}
     }).catch(failure=>{if(epoch===generation.current)setError(failure.message);});
     return ()=>{generation.current++;controller.abort();};
-  },[mediaId,runId,requestedPassId,passReload]);
+  },[mediaId,runId,scope,request,passReload]);
   useEffect(()=>{
     ++listGeneration.current;
     return ()=>{listGeneration.current++;};
@@ -55,7 +62,7 @@ export function useEvents(mediaId:string|null,runId:string|null,requestedPassId:
     };
     timer = window.setTimeout(refreshProgress, 750);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  },[mediaId,runId,running]);
+  },[mediaId,runId,scope,running]);
   const perform=async(operation:()=>Promise<void>)=>{
     const epoch=generation.current;setBusy(true);setError(null);
     try{await operation();return epoch===generation.current;}catch(failure){if(epoch===generation.current)setError((failure as Error).message);return false;}

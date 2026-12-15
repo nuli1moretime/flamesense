@@ -32,6 +32,8 @@ class Segmentation:
     main_area_px: int | None = None
     main_bottom_px: float | None = None
     blue_flame_width_px: float | None = None
+    blue_contours: list[list[list[float]]] | None = None
+    combined_contours: list[list[list[float]]] | None = None
 
 
 class Segmenter(Protocol):

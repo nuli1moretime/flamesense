@@ -34,7 +34,7 @@ def phase_five(api,session,output,checks):
     checks.append('UI preflight starts adaptive batch analysis and dependent event detection in durable separate child tasks')
     response=api.put('/api/cloud/config',json={'config':{'mode':'laboratory','endpoint':'https://example.invalid/v1/chat/completions','model':'test-only-no-upload','budget':0,'reserve_per_call':1,'max_images':2}})
     assert response.status_code==200,response.text
-    evaluate("[...document.querySelectorAll('.task-center-head button')].find(n=>n.textContent==='事件云端描述').click()")
+    evaluate("[...document.querySelectorAll('.task-center-head button')].find(n=>n.textContent==='云端描述').click()")
     wait_for(lambda:evaluate("document.querySelectorAll('.cloud-candidate-list input').length>0"))
     evaluate("document.querySelector('.cloud-candidate-list input').click()")
     evaluate("[...document.querySelectorAll('.cloud-settings button')].find(n=>n.textContent==='生成发送预览').click()")

@@ -99,7 +99,11 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
   const [failed, setFailed] = useState(false);
   const [buffered, setBuffered] = useState(0);
   const [videoSize, setVideoSize] = useState<{ w: number; h: number } | null>(null);
-  const viewport = useImageViewport(media.id,media.width||videoSize?.w||1,media.height||videoSize?.h||1);
+  const imageWidth = media.width || videoSize?.w || 1;
+  const imageHeight = media.height || videoSize?.h || 1;
+  const viewport = useImageViewport(media.id, imageWidth, imageHeight);
+  const planeWidth = imageWidth * viewport.fit;
+  const planeHeight = imageHeight * viewport.fit;
   const hasOverlay = Boolean(overlay);
   const [shortcutHeld, setShortcutHeld] = useState(false);
   const [previewButtonHeld, setPreviewButtonHeld] = useState(false);
@@ -376,7 +380,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
       </div>
       <div className="video-stage" ref={viewport.ref} data-original-preview={showOriginal} data-zoom={viewport.view.zoom} data-rotation={viewport.view.rotation} data-mirror-x={viewport.view.mirrorX}
         onPointerDownCapture={viewport.pointerDown} onPointerMove={viewport.pointerMove} onPointerUp={viewport.pointerUp} onPointerCancel={viewport.pointerUp} onLostPointerCapture={viewport.pointerUp} onAuxClick={event=>event.preventDefault()}>
-        <div className="image-plane" style={{width:(media.width||videoSize?.w||1)*viewport.fit,height:(media.height||videoSize?.h||1)*viewport.fit,
+        <div className="image-plane" style={{width:planeWidth,height:planeHeight,
           transform:`translate(-50%, -50%) translate(${viewport.view.panX}px, ${viewport.view.panY}px) rotate(${viewport.view.rotation}deg) scale(${viewport.view.zoom*(viewport.view.mirrorX?-1:1)}, ${viewport.view.zoom*(viewport.view.mirrorY?-1:1)})`}}>
         <video
           key={source}
@@ -448,7 +452,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
         />
 
         {stillImageUrl && <img className="analysis-still" src={stillImageUrl} alt="原视频精确抽帧" />}
-        <ImageViewContext.Provider value={{...viewport.view,fit:viewport.fit}}>{overlay}</ImageViewContext.Provider>
+        <ImageViewContext.Provider value={{...viewport.view, width: planeWidth, height: planeHeight}}>{overlay}</ImageViewContext.Provider>
         </div>
         {analysisMode&&!showOriginal&&<div className="analysis-mode-tip">
           <span>{analysisHints[analysisMode]}</span>

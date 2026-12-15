@@ -15,6 +15,7 @@ export interface AnalysisConfig {
   sam3_prompt?: string; sam3_score_threshold?: number; sam3_mask_threshold?: number;
   // 蓝焰识别是按运行冻结的开关；旧配置没有该字段时按未启用处理。
   detect_blue_flame?: boolean;
+  observe_droplets?: boolean;
   flame_hue_max: number; flame_saturation_min: number; flame_value_min: number;
   min_flame_area_px: number; pyrolysis_change_threshold: number; cable_band_px: number;
 }
@@ -25,6 +26,8 @@ export interface Front {
   status: "candidate" | "unknown" | "occluded" | "manual";
   point: [number, number] | null;
   contours?: number[][][];
+  blue_contours?: number[][][];
+  combined_contours?: number[][][];
   area_px?: number;
   heuristic_score?: number | null;
   reason?: string;
@@ -49,6 +52,7 @@ export interface AnalysisRun {
   can_resume?: boolean;
   resume_queued?: boolean;
   droplet_data_available?: boolean;
+  has_frame_droplet_observations?: boolean;
   persisted_frames?: number;
   analysis_phase?: AnalysisPhase;
   remaining_seconds?: number | null;

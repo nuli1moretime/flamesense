@@ -46,6 +46,7 @@
 .analysis-overlay .calibration-shape { stroke:#f7ce73; stroke-width:2; vector-effect:non-scaling-stroke; pointer-events:none; }
 .analysis-overlay .calibration-endpoint { fill:#101820; stroke:#f7ce73; stroke-width:2; vector-effect:non-scaling-stroke; pointer-events:none; }
 .analysis-overlay .flame-shape { fill:rgba(255,140,82,.22); stroke:#ff8c52; stroke-width:1.5; vector-effect:non-scaling-stroke; pointer-events:none; }
+.analysis-overlay .blue-flame-shape { fill:rgba(39,198,255,.44); stroke:#46d4ff; stroke-width:1.5; vector-effect:non-scaling-stroke; pointer-events:none; }
 .analysis-overlay .overlay-text { fill:#fff; font-size:inherit; paint-order:stroke; stroke:#081018; stroke-width:2; vector-effect:non-scaling-stroke; pointer-events:none; }
 .analysis-overlay .front-point { fill:#ff8c52; stroke:white; stroke-width:1.5; vector-effect:non-scaling-stroke; pointer-events:none; }
 .analysis-overlay .front-point.pyrolysis { fill:#cf9bff; }

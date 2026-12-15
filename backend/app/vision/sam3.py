@@ -13,7 +13,7 @@ import numpy as np
 
 from ..errors import AppError
 from ..config import USER_HOME
-from ..video_runtime import MemoryGuard
+from ..runtime.video_runtime import MemoryGuard
 from .blue_flame import BlueFlameRing
 from .sam3_install import available, local_paths, selected
 from .segmenter import OpenCVSegmenter, Segmentation
@@ -69,6 +69,7 @@ def _take_idle_worker(key):
         worker = _idle_worker
         if worker is None:
             return None
+        # 只有模型/权重/设备等运行键完全一致且未过期的进程才能复用。
         if worker.key != key or worker.process.poll() is not None or monotonic() >= worker.expires:
             release_idle_sam3(worker)
             return None
@@ -83,6 +84,7 @@ def _keep_idle_worker(key, process, algorithm="sam3") -> bool:
     with _idle_lock:
         if selected() != algorithm:
             return False
+        # 推理完成后短暂保留子进程可省去重复加载权重；切换算法或超时会释放它。
         release_idle_sam3()
         worker = IdleWorker(key, process, monotonic() + IDLE_TIMEOUT_S)
         worker.timer = threading.Timer(IDLE_TIMEOUT_S, release_idle_sam3, args=(worker,))
@@ -110,6 +112,7 @@ def configured_segmenter(version=None):
 class Sam3Segmenter:
     algorithm = "sam3"
     supports_blue_flame = True
+    packed_masks = True
     def __init__(self, python, checkpoint):
         self.python = python
         self.checkpoint = checkpoint
@@ -170,7 +173,9 @@ class Sam3Segmenter:
         # 失败后的协议状态可能损坏。资源紧张或改用 OpenCV 时立即退出。
         if reuse and self.key is not None and process.poll() is None:
             try:
-                low_memory = MemoryGuard().check()
+                memory = MemoryGuard()
+                memory.worker_pid = getattr(process, "pid", None)
+                low_memory = memory.check()
                 if not low_memory:
                     process.stdin.write(struct.pack("<II", 0, 0))
                     process.stdin.flush()
@@ -185,18 +190,26 @@ class Sam3Segmenter:
                            config.sam3_mask_threshold, len(prompt)) + prompt
 
     def _read_mask(self, height, width):
-        raw = self.process.stdout.read(height * width)
-        if len(raw) != height * width:
+        pixels = height * width
+        size = (pixels + 7) // 8 if self.packed_masks else pixels
+        raw = self.process.stdout.read(size)
+        if len(raw) != size:
             raise AppError(503, "SAM 3 未返回完整掩膜，请检查内存、显存和分割日志", "sam3_inference_failed")
-        return np.frombuffer(raw, np.uint8).reshape(height, width)
+        mask = np.frombuffer(raw, np.uint8)
+        if self.packed_masks:
+            mask = np.unpackbits(mask, count=pixels)
+        return mask.reshape(height, width)
+
+    def _send_frame(self, crop, header):
+        self.process.stdin.write(header)
+        self.process.stdin.write(memoryview(np.ascontiguousarray(crop)).cast("B"))
 
     def _request_mask(self, crop, header):
-        self.process.stdin.write(header)
-        self.process.stdin.write(crop.tobytes())
+        self._send_frame(crop, header)
         self.process.stdin.flush()
         return self._read_mask(*crop.shape[:2])
 
-    def _infer_masks(self, crop, config, x, y):
+    def _infer_masks(self, crop, config, x, y, main=None):
         """Run the main flame prompt, then gate a base-ring prompt.
 
         The colour/geometry screen never sends a blue prompt for ordinary
@@ -205,28 +218,65 @@ class Sam3Segmenter:
         only where it overlaps the arcs.  Thus a missing ring remains None.
         """
         height, width = crop.shape[:2]
-        main = self._request_mask(crop, self.frame_header(
-            height, width, config, config.sam3_prompt.encode("utf-8")))
-        if not config.detect_blue_flame:
-            return main, None
+        if main is None:
+            main = self._request_mask(crop, self.frame_header(
+                height, width, config, config.sam3_prompt.encode("utf-8")))
+        if not self.supports_blue_flame or not config.detect_blue_flame:
+            return main, None, None
         candidate = BlueFlameRing.find(crop, main, config, x, y)
         if candidate is None:
-            return main, None
+            return main, None, None
         context = crop[candidate.context_rows, candidate.context_columns]
         height, width = context.shape[:2]
         header = (struct.pack("<IIddH", height, width, BLUE_FLAME_SCORE, .5,
                               len(BLUE_FLAME_PROMPT)) + BLUE_FLAME_PROMPT)
-        return main, candidate.width(self._request_mask(context, header))
+        blue = candidate.confirmed_mask(self._request_mask(context, header))
+        return main, candidate, blue
 
-    def segment(self, frame, config):
-        started = perf_counter()
+    @staticmethod
+    def _polygons(contours, x, y):
+        polygons = []
+        for contour in contours:
+            simplified = cv2.approxPolyDP(contour, max(0.5, cv2.arcLength(contour, True) * .002), True)
+            points = simplified.reshape(-1, 2)
+            if len(points) > 200:
+                points = points[np.linspace(0, len(points) - 1, 200).astype(int)]
+            polygons.append((points + [x, y]).astype(float).tolist())
+        return polygons
+
+    @staticmethod
+    def _crop_bounds(config):
         roi = config.roi
         x, y = int(roi.x), int(roi.y)
         right = min(config.width, int(np.ceil(roi.x + roi.width)))
         bottom = min(config.height, int(np.ceil(roi.y + roi.height)))
+        return x, y, right, bottom
+
+    def segment_pair(self, first, second, config):
+        """Overlap the second main-mask request's preprocessing with the first inference."""
+        started = perf_counter()
+        x, y, right, bottom = self._crop_bounds(config)
+        header = self.frame_header(bottom-y, right-x, config, config.sam3_prompt.encode("utf-8"))
+        try:
+            self.process.stdin.write(struct.pack("<II", 0, 2))
+            for frame in (first, second):
+                self._send_frame(frame[y:bottom, x:right], header)
+            self.process.stdin.flush()
+            masks = [self._read_mask(bottom-y, right-x) for _ in range(2)]
+        except OSError as exc:
+            raise AppError(503, "SAM 3 双缓冲推理进程退出，请检查分割日志", "sam3_inference_failed") from exc
+        shared_ms = (perf_counter()-started) * 500
+        result = [self.segment(frame, config, main=mask) for frame, mask in zip((first, second), masks)]
+        for segmentation in result:
+            segmentation.elapsed_ms += shared_ms
+        return result
+
+    def segment(self, frame, config, *, main=None):
+        started = perf_counter()
+        x, y, right, bottom = self._crop_bounds(config)
         crop = frame[y:bottom, x:right]
         try:
-            local, blue_width = self._infer_masks(crop, config, x, y)
+            local, candidate, blue = self._infer_masks(crop, config, x, y, main)
         except OSError as exc:
             raise AppError(503, "SAM 3 推理进程退出，请检查内存、显存和分割日志", "sam3_inference_failed") from exc
         mask = np.zeros(frame.shape[:2], np.uint8)
@@ -250,13 +300,17 @@ class Sam3Segmenter:
                 vertical = ((config.zero_point.x - left - x - xs) * gravity.x
                             + (config.zero_point.y - top - y - ys) * gravity.y)
                 main_bottom = float(vertical.min() / np.hypot(gravity.x, gravity.y))
-        polygons = []
-        for contour in contours:
-            simplified = cv2.approxPolyDP(contour, max(0.5, cv2.arcLength(contour, True) * .002), True)
-            points = simplified.reshape(-1, 2)
-            if len(points) > 200:
-                points = points[np.linspace(0, len(points) - 1, 200).astype(int)]
-            polygons.append((points + [x, y]).astype(float).tolist())
+        blue_width = blue_contours = combined_contours = None
+        if blue is not None:
+            blue_width = float(np.ptp(candidate.lateral[blue]))
+            blue_shapes, _ = cv2.findContours(blue.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            blue_contours = self._polygons(blue_shapes, x + candidate.columns.start, y + candidate.rows.start)
+            combined = local.copy()
+            combined[candidate.rows, candidate.columns] |= blue
+            combined_shapes, _ = cv2.findContours(combined, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            combined_contours = self._polygons(combined_shapes, x, y)
+        polygons = self._polygons(contours, x, y)
         return Segmentation(mask, polygons, area, None, (perf_counter() - started) * 1000,
                             main_area_px=main_area, main_bottom_px=main_bottom,
-                            blue_flame_width_px=blue_width)
+                            blue_flame_width_px=blue_width, blue_contours=blue_contours,
+                            combined_contours=combined_contours)
